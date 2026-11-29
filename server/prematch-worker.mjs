@@ -8,6 +8,11 @@ const shortDate=t=>new Date(t).toISOString().slice(0,10);
 const asArray = v=>Array.isArray(v) ? v : [];
 const statusFuture = s=>['upcoming','scheduled','notstarted','not_started'].includes(s);
 
+// Source observation timestamps describe freshness, not a change in football data.
+const recommendationFingerprint = (model,scope,context)=>signature(
+  JSON.parse(JSON.stringify([model,scope,context],(key,value)=>key==='asOf'?undefined:value))
+);
+
 function fromLocal(db,base) {
   const names=new Map(base.teams.map(t=>[t.id,t.en]));
   const map=new Map();
@@ -122,7 +127,7 @@ export async function refreshPrematch(db,base,client,{now=Date.now(),dir=assetDi
     ext.set(g.id,{d,calendar,firstLeg});
   }
   const scopes=scopesFor(rounds,extra);
-  const picks={}, modelName=ai?.model??'gpt-6.2-sol';
+  const picks={}, modelName=ai?.model??'gpt-6-luna';
   let modelCalls=0;
   for (const [scope, fixtures] of scopes) {
     const teams={};
@@ -140,28 +145,45 @@ export async function refreshPrematch(db,base,client,{now=Date.now(),dir=assetDi
     }
     if (!candidates.length) continue;
     const context={promptVersion,games:candidates,teams};
-    const fingerprint=signature([modelName,scope,context]);
-    let prediction=db.prepare('SELECT created,result FROM preview_predictions WHERE scope=? AND fingerprint=? AND created<=?').get(scope,fingerprint,now);
-    if (!prediction && allowInference && ai && modelCalls<modelLimit && (Number(read('retry:ai')?.value)||0)<=now) {
+    const fingerprint=recommendationFingerprint(modelName,scope,context);
+    const reviewKey='final-review:'+JSON.stringify([modelName,promptVersion,scope]);
+    const reviewAt=Math.min(...fixtures.map(g=>g.kickoff))-DAY;
+    let prediction=db.prepare(`SELECT created,result,context FROM preview_predictions
+      WHERE scope=? AND model=? AND created<=?
+      AND json_extract(context,'$.promptVersion')=? ORDER BY created DESC LIMIT 1`)
+      .get(scope,modelName,now,promptVersion);
+    const reviewDue=now>=reviewAt && !read(reviewKey);
+    const canReview=reviewDue && allowInference && Boolean(client);
+    const changed=prediction && recommendationFingerprint(modelName,scope,JSON.parse(prediction.context))!==fingerprint;
+    // A scope is reviewed once, 24 hours before its first fixture.
+    const needsInference=!prediction || (canReview && prediction.created<reviewAt && changed);
+    if (needsInference && allowInference && ai && modelCalls<modelLimit && (Number(read('retry:ai')?.value)||0)<=now) {
       modelCalls++;
       try {
         const input={asOf:new Date(now).toISOString(),...context};
         const result=await ask(ai,input);
         if (fixtures.some(g=>g.kickoff<=Math.max(now,Date.now())) && Math.abs(Date.now()-now)<DAY) continue;
-        prediction={created:now,result:JSON.stringify(result)};
-        db.prepare('INSERT OR IGNORE INTO preview_predictions VALUES (?,?,?,?,?,?)').run(scope,fingerprint,now,modelName,JSON.stringify(input),prediction.result);
+        prediction={created:now,result:JSON.stringify(result),context:JSON.stringify(input)};
+        // Preserve each actual inference in the audit history, including the final review.
+        const evaluationFingerprint=reviewDue?signature([fingerprint,'final-review']):fingerprint;
+        db.prepare('INSERT OR IGNORE INTO preview_predictions VALUES (?,?,?,?,?,?)')
+          .run(scope,evaluationFingerprint,now,modelName,prediction.context,prediction.result);
+        if (reviewDue) save.run(reviewKey,now,JSON.stringify(true));
       } catch(e) {
         save.run('retry:ai',now,JSON.stringify(now+15*60000));errors.push('AI 推荐 '+e.message);
       }
+    } else if (canReview && prediction && !needsInference) {
+      save.run(reviewKey,now,JSON.stringify(true));
     }
     if (!prediction) {
-      // A later source update may arrive while a replacement prediction is pending.
-      const old=db.prepare(`SELECT created,result,context FROM preview_predictions WHERE scope=? AND model=?
-        AND json_extract(context,'$.promptVersion') IN (?,?) AND created<=? ORDER BY created DESC LIMIT 1`).get(scope,modelName,promptVersion,previousPromptVersion,now);
-      const lineup=games=>games.map(g=>[g.id,g.home,g.away,g.kickoff]);
-      if (old && now-old.created<DAY && JSON.stringify(lineup(JSON.parse(old.context).games))===JSON.stringify(lineup(candidates))) prediction=old;
+      prediction=db.prepare(`SELECT created,result,context FROM preview_predictions WHERE scope=? AND model=?
+        AND json_extract(context,'$.promptVersion')=? AND created<=? ORDER BY created DESC LIMIT 1`)
+        .get(scope,modelName,previousPromptVersion,now);
     }
-    if (prediction) picks[scope]={at:prediction.created,ids:fixtures.map(g=>g.id),items:JSON.parse(prediction.result)};
+    if (prediction) {
+      const currentIds=new Set(fixtures.map(g=>g.id));
+      picks[scope]={at:prediction.created,ids:[...currentIds],items:JSON.parse(prediction.result).filter(p=>currentIds.has(p.id))};
+    }
   }
   const publicGame=g=>({
     id:g.id,league:g.league,round:g.round,kickoff:g.kickoff,timeKnown:g.timeKnown!==false,
