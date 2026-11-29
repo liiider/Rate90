@@ -6,10 +6,11 @@
   const t = (key, vars) => i18n ? i18n.t(key, vars) : key;
   const leagueShort = id => i18n ? i18n.leagueName(id, 'short') : (leagues[id]?.short || '全部赛事');
   const teamLabel = team => i18n ? i18n.teamName(team) : (team?.zh || team?.en || '');
+  const matchDay = m => i18n?.matchDateYmd ? i18n.matchDateYmd(m) : (m?.date || '');
 
   function seasonInfo(games) {
     const playable = games.filter(canWatch);
-    const dates = playable.map(m => m.date).filter(Boolean).sort();
+    const dates = playable.map(matchDay).filter(Boolean).sort();
     if (!dates.length) return { season: t('allRounds'), span: '' };
     const y = Number(dates[0].slice(0, 4));
     const mo = Number(dates[0].slice(5, 7));
@@ -28,7 +29,10 @@
     const isCurrentAll = all && !isAllRounds && !future && !date && round == null;
     const scope = all ? catalog.matches : catalog.matches.filter(m => m.league === league);
     // On a rest day, use the most recent matchday in the selected scope.
-    const day = date && scope.reduce((latest,m) => m.date <= date && m.date > latest ? m.date : latest,'');
+    const day = date && scope.reduce((latest,m) => {
+      const md = matchDay(m);
+      return md && md <= date && md > latest ? md : latest;
+    },'');
     const sections = [];
     for (const [id, rounds] of catalog.groups) {
       if (future) break;
@@ -36,7 +40,7 @@
       const targetRound = isCurrentAll ? latestPlayedRound(catalog, id) : round;
       for (const [value, games] of rounds) {
         if (targetRound != null && value !== targetRound) continue;
-        if (date && !games.some(m => m.date === day)) continue;
+        if (date && !games.some(m => matchDay(m) === day)) continue;
         const latestPlayed = games.filter(m => m.status === 'finished').at(-1)?.date || '';
         sections.push({id, value, games, latestPlayed});
       }
@@ -281,12 +285,17 @@
         const ms = matchKickoffMs(m);
         return ms >= fri.getTime() && ms < mon.getTime();
       });
-      // Cards show Beijing dates, including Monday's early European Sunday fixtures.
-      spanText = dateSpan(filtered) || t('highlightsSubWeekend');
+      spanText = dateSpan(filtered);
     } else {
-      const cutoff = latestMs - 7 * 86400000;
-      filtered = scoped.filter(m => matchKickoffMs(m) >= cutoff);
-      spanText = dateSpan(filtered) || t('highlightsSub7d');
+      const endYmd = i18n?.partsInTz ? (i18n.partsInTz(latestMs)?.ymd || '') : new Date(latestMs + 8 * 3600000).toISOString().slice(0, 10);
+      const startYmd = i18n?.partsInTz ? (i18n.partsInTz(latestMs - 6 * 86400000)?.ymd || '') : new Date(latestMs - 6 * 86400000 + 8 * 3600000).toISOString().slice(0, 10);
+      filtered = scoped.filter(m => {
+        const md = matchDay(m);
+        return md && md >= startYmd && md <= endYmd;
+      });
+      const first = cnDate(startYmd);
+      const last = cnDate(endYmd);
+      spanText = first && last ? (first === last ? first : first + ' – ' + last) : dateSpan(filtered);
     }
 
     const sorted = [...filtered].sort((a, b) => b.rating - a.rating || matchKickoffMs(b) - matchKickoffMs(a) || a.id.localeCompare(b.id)).slice(0, 24);
@@ -294,13 +303,14 @@
     const all = league === 'all';
     const dockIcon = !all ? leagueIcon(league, 'dock-ic') : '';
     const titleMain = all ? t('highlightsTitle') : leagueShort(league);
-    const subTitle = all ? (isWeekend ? t('periodWeekend') : t('period7d')) : t('highlightsTitle');
+    const subTitle = spanText || (isWeekend ? t('periodWeekend') : t('period7d'));
+    const dockSub = all ? (isWeekend ? t('highlightsSubWeekend') : t('highlightsSub7d')) : t('highlightsTitle');
 
     const dock = '<div class="filter-dock round-dock">' +
       '<div class="dock-title">' + dockIcon +
         '<div class="dock-heading">' +
           '<h1>' + e(titleMain) + '<span class="dock-sep" aria-hidden="true">·</span><span class="dock-round">' + e(subTitle) + '</span></h1>' +
-          '<span class="dock-span">' + e(spanText || (isWeekend ? t('highlightsSubWeekend') : t('highlightsSub7d'))) + '</span>' +
+          '<span class="dock-span">' + e(dockSub) + '</span>' +
         '</div></div>' +
       '<div class="dock-controls">' +
         '<div class="seg-control" role="group">' +

@@ -2,7 +2,7 @@
   'use strict';
 
   const { escapeHtml: e } = window.Rate90.catalog;
-  const { icon } = window.Rate90.components;
+  const { icon, radarSvg } = window.Rate90.components;
   const i18n = window.Rate90.i18n;
   const t = (key, vars) => i18n ? i18n.t(key, vars) : key;
   const teamLabel = team => i18n ? i18n.teamName(team) : (team?.zh || team?.en || '');
@@ -273,38 +273,75 @@
     '</div>';
   }
 
-  function renderMatchFacts(m, detail, { activeTab = 'lineups', pendingTab = '', tacticalSide = 'home' } = {}) {
-    if (!detail && !m.tacticalCoverage) return '<p class="match-note">' + e(t('noDetails')) + '</p>';
-    detail = detail || {};
+  function hasRadar(m) {
+    return Array.isArray(m?.radar) && m.radar.length === 6 && m.radar.every(Number.isFinite);
+  }
+
+  function radarTabLabel(m) {
+    const r = m?.rating;
+    if (!Number.isFinite(r)) return t('tabRadar');
+    if (r >= 8.0) return t('tabTierFull');
+    if (r >= 6.5) return t('tabTierGood');
+    if (r >= 4.5) return t('tabTierMid');
+    return t(m.styleIds?.includes('highlight-reel') ? 'tabTierGood' : 'tabTierLow');
+  }
+
+  function radarSection(m) {
+    if (!hasRadar(m) || typeof radarSvg !== 'function') return '';
+    const isInferno = Number.isFinite(m.rating) && m.rating >= 9.0;
+    const svg = radarSvg(m, { w: 500, h: 356, r: 120, compact: false, animate: true });
+    return '<section class="radar-panel' + (isInferno ? ' is-inferno' : '') + '">' +
+      '<div class="radar-stage">' + svg + '</div>' +
+    '</section>';
+  }
+
+  function renderMatchFacts(m, detail, { activeTab = 'lineups', pendingTab = '', tacticalSide = 'home', loading = false } = {}) {
+    const showRadar = hasRadar(m) && typeof radarSvg === 'function';
+    if (!showRadar && !detail && !m.tacticalCoverage) {
+      return loading
+        ? '<p class="match-note" role="status">' + e(t('loadingDetails')) + '</p>'
+        : '<p class="match-note">' + e(t('noDetails')) + '</p>';
+    }
+    const detailData = detail || {};
+    const hasDetailTabs = Boolean(detail || m.hasDetails || m.tacticalCoverage);
     const tabs = [
-      ['lineups', t('tabLineups')],
-      ['substitutes', t('tabSubstitutes')],
-      ...Object.entries(privateTabKeys)
-        .filter(([key]) => key !== 'tactics' || m.tacticalCoverage || detail.tactics)
-        .map(([key, labelKey]) => [key, t(labelKey)])
+      ...(showRadar ? [['radar', radarTabLabel(m)]] : []),
+      ...(hasDetailTabs ? [
+        ['lineups', t('tabLineups')],
+        ['substitutes', t('tabSubstitutes')],
+        ...Object.entries(privateTabKeys)
+          .filter(([key]) => key !== 'tactics' || m.tacticalCoverage || detailData.tactics)
+          .map(([key, labelKey]) => [key, t(labelKey)])
+      ] : [])
     ];
-    const current = pendingTab || activeTab;
+    const resolvedTab = tabs.some(([id]) => id === activeTab) ? activeTab : (tabs[0]?.[0] || 'lineups');
+    const current = pendingTab || resolvedTab;
     const nav = '<div class="detail-tabs" role="tablist" aria-label="' + e(t('detailTabsAria')) + '">' +
       tabs.map(([id, label]) => {
         const active = current === id;
         return '<button type="button" class="detail-tab' + (active ? ' active' : '') + '" role="tab" aria-selected="' + active + '" data-act="detailTab" data-val="' + id + '">' + e(label) + '</button>';
       }).join('') +
+      '<span class="detail-tab-glider" aria-hidden="true"></span>' +
     '</div>';
 
     let body = '';
     if (pendingTab) {
       body = '<div class="detail-panel is-guard" data-panel="guard">' + peekGuard(pendingTab) + '</div>';
-    } else if (activeTab === 'substitutes') {
-      body = '<div class="detail-panel" data-panel="substitutes">' + lineupsSection(m, detail.lineups, true) + '</div>';
-    } else if (activeTab === 'stats') {
-      const stats = pressureChart(m, detail.pressure) + statTable(m, detail.stats);
+    } else if (resolvedTab === 'radar') {
+      body = '<div class="detail-panel is-radar" data-panel="radar">' + radarSection(m) + '</div>';
+    } else if (loading && !detail) {
+      body = '<div class="detail-panel" data-panel="' + e(resolvedTab) + '"><p class="match-note" role="status">' + e(t('loadingDetails')) + '</p></div>';
+    } else if (resolvedTab === 'substitutes') {
+      body = '<div class="detail-panel" data-panel="substitutes">' + lineupsSection(m, detailData.lineups, true) + '</div>';
+    } else if (resolvedTab === 'stats') {
+      const stats = pressureChart(m, detailData.pressure) + statTable(m, detailData.stats);
       body = '<div class="detail-panel" data-panel="stats">' + (stats || '<p class="match-note">' + e(t('noStats')) + '</p>') + '</div>';
-    } else if (activeTab === 'tactics') {
-      body = '<div class="detail-panel" data-panel="tactics">' + tacticalSection(m, detail, tacticalSide) + '</div>';
-    } else if (activeTab === 'events') {
-      body = '<div class="detail-panel" data-panel="events">' + eventList(m, detail.events, detail.lineups) + '</div>';
+    } else if (resolvedTab === 'tactics') {
+      body = '<div class="detail-panel" data-panel="tactics">' + tacticalSection(m, detailData, tacticalSide) + '</div>';
+    } else if (resolvedTab === 'events') {
+      body = '<div class="detail-panel" data-panel="events">' + eventList(m, detailData.events, detailData.lineups) + '</div>';
     } else {
-      body = '<div class="detail-panel" data-panel="lineups">' + lineupsSection(m, detail.lineups, false) + '</div>';
+      body = '<div class="detail-panel" data-panel="lineups">' + lineupsSection(m, detailData.lineups, false) + '</div>';
     }
     return nav + body;
   }

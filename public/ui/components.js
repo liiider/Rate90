@@ -27,6 +27,7 @@
     undo: '<path d="M5 10.5h9a4.5 4.5 0 0 1 0 9h-2M5 10.5l4-4M5 10.5l4 4"/>',
     left: '<path d="M14.5 6.5 9 12l5.5 5.5"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.8 9.2h16.4M3.8 14.8h16.4M12 3.5a12.5 12.5 0 0 1 0 17M12 3.5a12.5 12.5 0 0 0 0 17"/>',
     close: '<path d="m7 7 10 10M7 17 17 7"/>',
     grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
     tagDot: '<circle cx="12" cy="12" r="3.5"/>'
@@ -247,7 +248,9 @@
 
   function matchCard(m, { showLeagueIcon, showCompetition = false, isHero } = {}) {
     const meta = leagueShort(m.league) + ' · ' + roundName(m.league, m.round);
-    const time = cnDate(m.date) + (m.time ? ' ' + m.time : '');
+    const ymd = i18n?.matchDateYmd ? i18n.matchDateYmd(m) : m.date;
+    const hm = i18n?.matchTimeHm ? i18n.matchTimeHm(m) : m.time;
+    const time = cnDate(ymd) + (hm ? ' ' + hm : '');
     const crestSize = isHero ? 'hero' : 'card';
     const tags = styleTagPills(m);
     const popover = scorePopover(m);
@@ -272,16 +275,20 @@
   }
 
   function miniMatchRow(m) {
+    const ymd = i18n?.matchDateYmd ? i18n.matchDateYmd(m) : m.date;
+    const hm = i18n?.matchTimeHm ? i18n.matchTimeHm(m) : m.time;
     return '<button type="button" class="mini-row" data-act="details" data-val="' + e(m.id) + '">' +
       '<span class="mini-info">' +
         '<strong>' + e(teamLabel(m.home)) + ' vs ' + e(teamLabel(m.away)) + '</strong>' +
-        '<small>' + e(leagueShort(m.league)) + ' · ' + e(cnDate(m.date)) + (m.time ? ' ' + e(m.time) : '') + '</small>' +
+        '<small>' + e(leagueShort(m.league)) + ' · ' + e(cnDate(ymd)) + (hm ? ' ' + e(hm) : '') + '</small>' +
       '</span>' +
       scoreMini(m.rating) +
     '</button>';
   }
 
-  function radarSvg(m, { w = 300, h = 212, r = 68, compact = false } = {}) {
+  let radarGradSeq = 0;
+
+  function radarSvg(m, { w = 300, h = 212, r = 68, compact = false, animate = false } = {}) {
     const vals = m?.radar;
     if (!Array.isArray(vals) || vals.length !== 6 || !vals.every(Number.isFinite)) return '';
     const dims = Array.isArray(t('radarDims')) ? t('radarDims') : [
@@ -290,6 +297,8 @@
     ];
     const cx = w / 2;
     const cy = h / 2 + 2;
+    const heroMode = !compact && r >= 100;
+    const originAttr = animate ? ' style="transform-origin:' + cx.toFixed(1) + 'px ' + cy.toFixed(1) + 'px"' : '';
     const rankedIdx = vals.map((v, idx) => ({ v, idx })).sort((a, b) => b.v - a.v || a.idx - b.idx);
     const top2 = new Set(rankedIdx.slice(0, 2).map(x => x.idx));
     const isInferno = Number.isFinite(m.rating) && m.rating >= 9.0;
@@ -300,43 +309,89 @@
     const hex = ratio => [0, 1, 2, 3, 4, 5].map(i => pt(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
     const dataPts = vals.map((v, i) => pt(i, Math.max(0.12, Math.min(1, v / 100))));
     const poly = dataPts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
-    const rings = [0.34, 0.67, 1].map((ratio, idx) =>
-      '<polygon class="radar-ring' + (idx === 2 ? ' is-outer' : '') + '" points="' + hex(ratio) + '"/>'
+    const ringRatios = heroMode ? [0.25, 0.5, 0.75, 1] : [0.34, 0.67, 1];
+    const arenaHex = heroMode ? '<polygon class="radar-arena" points="' + hex(1) + '"/>' : '';
+    const rings = ringRatios.map((ratio, idx) =>
+      '<polygon class="radar-ring' + (idx === ringRatios.length - 1 ? ' is-outer' : '') + '" points="' + hex(ratio) + '"/>'
     ).join('');
     const spokes = [0, 1, 2, 3, 4, 5].map(i => {
       const [x, y] = pt(i, 1);
       return '<line class="radar-spoke" x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
     }).join('');
-    const dots = dataPts.map(([x, y], i) => {
-      const isTop = top2.has(i);
-      const rad = isTop ? (compact ? 3.2 : 4) : (compact ? 2.2 : 2.6);
-      return '<circle class="radar-dot' + (isTop ? ' is-top' : '') + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad + '"/>';
-    }).join('');
-    const offset = compact ? 15 : 19;
+    const dots = heroMode
+      ? ''
+      : dataPts.map(([x, y], i) => {
+          const rad = compact ? 2.1 : 2.8;
+          const delay = 185 + i * 34;
+          const dotStyle = animate
+            ? ' style="transform-origin:' + x.toFixed(1) + 'px ' + y.toFixed(1) + 'px;animation-delay:' + delay + 'ms"'
+            : '';
+          return '<circle class="radar-dot" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad + '"' + dotStyle + '/>';
+        }).join('');
+    const offset = compact ? 15 : heroMode ? 26 : 22;
     const labels = dims.map((pair, i) => {
       const ang = (-90 + i * 60) * Math.PI / 180;
       const lx = cx + Math.cos(ang) * (r + offset);
       const ly = cy + Math.sin(ang) * (r + offset);
       const anchor = i === 0 || i === 3 ? 'middle' : (i === 1 || i === 2 ? 'start' : 'end');
-      const dy = i === 0 ? '-2' : i === 3 ? '10' : '4';
+      const dy = i === 0 ? (heroMode ? '-3' : '-3') : i === 3 ? (heroMode ? '13' : '12') : '5';
       const isTop = top2.has(i);
+      const fontSize = compact ? 10 : heroMode ? (isTop ? 15.5 : 13) : 12;
       const label = compact ? pair[1] : pair[0];
+      const lblStyle = animate ? ' style="animation-delay:' + (80 + i * 28) + 'ms"' : '';
       return '<text class="radar-label' + (isTop ? ' is-top' : '') + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) +
-        '" dy="' + dy + '" text-anchor="' + anchor + '" font-size="' + (compact ? 10 : 11) + '">' + e(label) + '</text>';
+        '" dy="' + dy + '" text-anchor="' + anchor + '" font-size="' + fontSize + '"' + lblStyle + '>' + e(label) + '</text>';
     }).join('');
+    const gradId = heroMode ? 'r90-rg-' + (++radarGradSeq) : '';
+    const clipId = heroMode && isInferno ? 'r90-cp-' + radarGradSeq : '';
+    const sheenId = heroMode && isInferno ? 'r90-sh-' + radarGradSeq : '';
+    const defs = heroMode
+      ? (isInferno
+          ? '<defs>' +
+              '<linearGradient id="' + gradId + '" x1="0.10" y1="0.06" x2="0.90" y2="0.94">' +
+                '<stop offset="0" stop-color="var(--radar-shine)" stop-opacity="0.72"/>' +
+                '<stop offset="0.28" stop-color="var(--radar-core)" stop-opacity="0.56"/>' +
+                '<stop offset="0.68" stop-color="var(--radar-mid)" stop-opacity="0.46"/>' +
+                '<stop offset="1" stop-color="var(--radar-edge)" stop-opacity="0.54"/>' +
+              '</linearGradient>' +
+              '<linearGradient id="' + sheenId + '" x1="0" y1="0.18" x2="1" y2="0.82">' +
+                '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>' +
+                '<stop offset="0.38" stop-color="#FFFFFF" stop-opacity="0"/>' +
+                '<stop offset="0.49" stop-color="#FFFDF5" stop-opacity="0.62"/>' +
+                '<stop offset="0.55" stop-color="#FEF08A" stop-opacity="0.22"/>' +
+                '<stop offset="0.64" stop-color="#FFFFFF" stop-opacity="0"/>' +
+                '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>' +
+              '</linearGradient>' +
+              '<clipPath id="' + clipId + '"><polygon points="' + poly + '"/></clipPath>' +
+            '</defs>'
+          : '<defs><radialGradient id="' + gradId + '" cx="0.5" cy="0.5" r="0.58">' +
+              '<stop offset="0" stop-color="var(--radar-core)" stop-opacity="0.20"/>' +
+              '<stop offset="0.52" stop-color="var(--radar-mid)" stop-opacity="0.38"/>' +
+              '<stop offset="1" stop-color="var(--radar-edge)" stop-opacity="0.56"/>' +
+            '</radialGradient></defs>')
+      : '';
+    const fillAttr = heroMode ? ' fill="url(#' + gradId + ')"' : '';
+    const sheenLayer = heroMode && isInferno
+      ? '<g clip-path="url(#' + clipId + ')">' +
+          '<rect class="radar-sheen" x="' + (cx - r * 2.1).toFixed(1) + '" y="' + (cy - r * 1.3).toFixed(1) +
+            '" width="' + (r * 4.2).toFixed(1) + '" height="' + (r * 2.6).toFixed(1) + '" fill="url(#' + sheenId + ')"/>' +
+        '</g>'
+      : '';
     const roleAttr = compact ? 'aria-hidden="true"' : 'role="img" aria-label="' + e(t('radarAria')) + '"';
-    return '<svg class="radar-svg' + (isInferno ? ' is-inferno' : '') + '" viewBox="0 0 ' + w + ' ' + h + '" style="max-width:' + w + 'px" ' + roleAttr + '>' +
-      rings + spokes + '<polygon class="radar-area" points="' + poly + '"/>' + dots + labels + '</svg>';
+    return '<svg class="radar-svg' + (isInferno ? ' is-inferno' : '') + (heroMode ? ' is-hero' : '') + (animate ? ' is-animated' : '') + '" viewBox="0 0 ' + w + ' ' + h + '" style="max-width:' + w + 'px" ' + roleAttr + '>' +
+      defs +
+      '<g class="radar-grid"' + originAttr + '>' + arenaHex + rings + spokes + '</g>' +
+      '<g class="radar-shape"' + originAttr + '><polygon class="radar-area" points="' + poly + '"' + fillAttr + '/>' + sheenLayer + '</g>' +
+      dots + labels + '</svg>';
   }
 
   function scorePopover(m) {
     if (!Number.isFinite(m?.rating) || !Array.isArray(m?.radar) || m.radar.length !== 6) return '';
-    const v = matchVerdict(m);
     const svg = radarSvg(m, { w: 224, h: 164, r: 50, compact: true });
     if (!svg) return '';
     return '<span class="score-popover" aria-hidden="true">' +
       '<span class="popover-head">' +
-        '<span class="popover-verdict">' + e(v ? v.label : '') + '</span>' +
+        '<span class="popover-verdict">' + e(t('radarTitle')) + '</span>' +
         '<span class="popover-score">' + m.rating.toFixed(1) + '</span>' +
       '</span>' +
       svg +

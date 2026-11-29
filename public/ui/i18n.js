@@ -103,8 +103,8 @@
       teamNotFound: '未找到该球队的赛季评分记录。',
       translationPending: '英文译文即将更新',
       aboutBody: 'Rate90 是一份无剧透的足球回看指南，收录欧冠和五大联赛。选一轮比赛，看评分和推荐理由，再决定今晚看哪场。',
-      methodBody: 'Rate90 不按最终比分或球队名气打分，而是依据全场过程数据从六个量化维度加权计分，满分 10 分。',
-      methodExample: '例如一场 0∶0 若持续对攻、扑救频出，完全可能排在早早失去悬念的大比分前面。',
+      methodBody: 'Rate90 只看 90 分钟比赛本身，不以最终比分或球队名气论高低。哪怕一场 0∶0，只要双方持续对攻、好戏不断，同样能拿高分。',
+      methodExample: '',
       legendLabel: '无剧透观赏分',
       legendDesc: '按攻防过程打分，不剧透比分',
       legendFull: '8.0+ 看全场',
@@ -137,25 +137,48 @@
         ['高光瞬间', '高光瞬间']
       ],
       methodTiersTitle: '分数怎么看',
-      methodTierInferno: '9.0+ 神仙局 · 8.0–8.9 看全场',
-      methodTierInfernoDesc: '攻防质量、持续性与悬念兼备，值得留出完整 90 分钟。',
-      methodTierMid: '4.5–7.9 看集锦',
-      methodTierMidDesc: '有明确高光但节奏不够持续；低于 4.5 分若命中「名场面频出」也归入此档。',
-      methodTierLow: '4.5 以下 可跳过',
-      methodTierLowDesc: '机会稀疏或早早失去悬念，把时间留给更精彩的场次。',
-      methodDimsTitle: '六大过程维度（rate90-1.2.0）',
+      methodTierInferno: '看全场',
+      methodTierInfernoDesc: '节奏紧凑、机会不断，值得留出完整 90 分钟；9.0+ 为罕见神仙局。',
+      methodTierMid: '看集锦',
+      methodTierMidDesc: '有亮眼片段或精彩瞬间，看精华回放最划算。',
+      methodTierLow: '可跳过',
+      methodTierLowDesc: '场面平淡或早早失去悬念，把时间留给更精彩的场次。',
+      methodDimsTitle: '我们看什么',
       methodDims: [
-        ['门前杀机', '25%', '全场非点球有效 xG 总量与单脚机会质量'],
-        ['全程高能', '20%', '机会覆盖的比赛时长占比与最长沉闷间隔'],
-        ['悬念迭起', '15%', '平局或一球差时长、扳平反超与末段关键机会'],
-        ['精彩对攻', '15%', '双方机会均衡度、互有威胁窗口与攻势换边'],
-        ['攻防节奏', '15%', '全场射门密度与关键威胁机会数量'],
-        ['高光瞬间', '10%', '世界波、中柱与高难度扑救（xGOT）看点']
+        ['门前杀机', '创造出的真正破门威胁'],
+        ['全程高能', '整场持续有看点，少有沉闷冷场'],
+        ['悬念迭起', '局势紧咬、转折拉锯与尾声张力'],
+        ['精彩对攻', '双方你来我往，而非一边倒'],
+        ['攻防节奏', '攻防转换速度与整体强度'],
+        ['高光瞬间', '世界波、中柱与门将神扑等名场面']
       ],
       langBtnLabel: 'EN',
       langSwitchTitle: 'Switch to English',
       langSwitchAria: '切换为英文',
       langSwitched: '已切换为中文',
+      tzSwitchTitle: '切换显示时区',
+      tzSwitchAria: '选择显示时区',
+      tzMenuAria: '时区列表',
+      tzSwitched: '时区已切换为 {tz}',
+      tzLocalTag: '本地',
+      tzBeijing: '北京',
+      tzBeijingShort: '北京',
+      tzLondon: '伦敦',
+      tzLondonShort: '伦敦',
+      tzEurope: '中欧',
+      tzEuropeShort: '中欧',
+      tzTokyo: '东京',
+      tzTokyoShort: '东京',
+      tzSydney: '悉尼',
+      tzSydneyShort: '悉尼',
+      tzUsEast: '美东',
+      tzUsEastShort: '美东',
+      tzUsWest: '美西',
+      tzUsWestShort: '美西',
+      tzUtc: '世界时',
+      tzUtcShort: 'UTC',
+      tzLocalName: '本地时区',
+      tzLocalShort: '本地',
       themeAria: '切换明暗主题',
       themeToLight: '切换浅色主题',
       themeToDark: '切换深色主题',
@@ -209,6 +232,11 @@
       leg1: '首回合',
       leg2: '次回合',
       tbd: '待定',
+      tabRadar: '观赏画像',
+      tabTierFull: '全场必看',
+      tabTierGood: '推荐集锦',
+      tabTierMid: '只看集锦',
+      tabTierLow: '可以跳过',
       tabLineups: '首发阵容',
       tabSubstitutes: '替补阵容',
       tabStats: '比赛数据',
@@ -308,8 +336,8 @@
       teamNotFound: 'No rated season matches found for this club.',
       translationPending: 'English translation is being prepared.',
       aboutBody: 'Rate90 is a spoiler-free football replay guide covering the Champions League and Europe\'s top five leagues. Pick a round, check ratings and tags, and choose tonight\'s match.',
-      methodBody: 'Rate90 never rates by final scoreline or club reputation. Every match is scored out of 10 from six weighted quantitative dimensions measured across the full 90 minutes.',
-      methodExample: 'A gripping 0–0 full of chances and top saves can outscore an early-settled rout.',
+      methodBody: 'Rate90 scores the 90 minutes themselves — never the final scoreline or club reputation. Even a 0–0 packed with chances and drama can earn a top rating.',
+      methodExample: '',
       legendLabel: 'Watchability Score',
       legendDesc: 'Rated on 90-min play, never final score',
       legendFull: '8.0+ Watch Full',
@@ -342,25 +370,48 @@
         ['Big Moments', 'Moments']
       ],
       methodTiersTitle: 'Reading the Score',
-      methodTierInferno: '9.0+ Classic · 8.0–8.9 Watch Full',
-      methodTierInfernoDesc: 'Sustained quality, threat, and tension — worth the full 90 minutes.',
-      methodTierMid: '4.5–7.9 Highlights',
-      methodTierMidDesc: 'Memorable spells without full-match rhythm; low-rated games with a Highlight Reel burst also qualify.',
-      methodTierLow: 'Below 4.5 Skip',
-      methodTierLowDesc: 'Sparse chances or settled too early — save your time for better fixtures.',
-      methodDimsTitle: 'Six Quantitative Dimensions (rate90-1.2.0)',
+      methodTierInferno: 'Watch Full',
+      methodTierInfernoDesc: 'Sustained quality and tension — worth the full 90 minutes. 9.0+ marks an instant classic.',
+      methodTierMid: 'Highlights',
+      methodTierMidDesc: 'Memorable spells and moments best enjoyed as highlights.',
+      methodTierLow: 'Skip',
+      methodTierLowDesc: 'Quiet spells or settled too early — save your time for better games.',
+      methodDimsTitle: 'What We Measure',
       methodDims: [
-        ['Goal Threat', '25%', 'Non-penalty effective xG volume and per-shot chance quality'],
-        ['Nonstop Action', '20%', 'Share of minutes covered by chances and longest quiet spell'],
-        ['Match Drama', '15%', 'Time spent level or within one goal, comebacks and late chances'],
-        ['End-to-End', '15%', 'Balance of threat between both sides and momentum swings'],
-        ['Match Tempo', '15%', 'Shot pace and total key chances created'],
-        ['Big Moments', '10%', 'Screamer shot quality, woodwork hits and top-drawer saves (xGOT)']
+        ['Goal Threat', 'Genuine danger created in front of goal'],
+        ['Nonstop Action', 'Action sustained across the full 90 minutes'],
+        ['Match Drama', 'Tight margins, momentum swings and late tension'],
+        ['End-to-End', 'Two-way attacking play rather than one-sided traffic'],
+        ['Match Tempo', 'Pace, intensity and rhythm of play'],
+        ['Big Moments', 'Standout strikes, woodwork and top-drawer saves']
       ],
       langBtnLabel: '中文',
       langSwitchTitle: '切换为中文',
       langSwitchAria: 'Switch to Chinese',
       langSwitched: 'Switched to English',
+      tzSwitchTitle: 'Change display timezone',
+      tzSwitchAria: 'Select display timezone',
+      tzMenuAria: 'Timezones',
+      tzSwitched: 'Timezone set to {tz}',
+      tzLocalTag: 'Local',
+      tzBeijing: 'Beijing',
+      tzBeijingShort: 'UTC+8',
+      tzLondon: 'London',
+      tzLondonShort: 'LON',
+      tzEurope: 'Central Europe',
+      tzEuropeShort: 'CET',
+      tzTokyo: 'Tokyo',
+      tzTokyoShort: 'TYO',
+      tzSydney: 'Sydney',
+      tzSydneyShort: 'SYD',
+      tzUsEast: 'US Eastern',
+      tzUsEastShort: 'ET',
+      tzUsWest: 'US Pacific',
+      tzUsWestShort: 'PT',
+      tzUtc: 'UTC',
+      tzUtcShort: 'UTC',
+      tzLocalName: 'Local Time',
+      tzLocalShort: 'Local',
       themeAria: 'Toggle color theme',
       themeToLight: 'Switch to light theme',
       themeToDark: 'Switch to dark theme',
@@ -414,6 +465,11 @@
       leg1: '1st Leg',
       leg2: '2nd Leg',
       tbd: 'TBD',
+      tabRadar: 'Profile',
+      tabTierFull: 'Must-Watch',
+      tabTierGood: 'Highlights',
+      tabTierMid: 'Recap Only',
+      tabTierLow: 'Skip',
       tabLineups: 'Lineups',
       tabSubstitutes: 'Bench',
       tabStats: 'Stats',
@@ -710,7 +766,188 @@
     }
   }
 
+  const DEFAULT_TZ = 'Asia/Shanghai';
+  const PRESET_TZS = [
+    { id: 'Asia/Shanghai', nameKey: 'tzBeijing', shortKey: 'tzBeijingShort' },
+    { id: 'Europe/London', nameKey: 'tzLondon', shortKey: 'tzLondonShort' },
+    { id: 'Europe/Berlin', nameKey: 'tzEurope', shortKey: 'tzEuropeShort' },
+    { id: 'Asia/Tokyo', nameKey: 'tzTokyo', shortKey: 'tzTokyoShort' },
+    { id: 'Australia/Sydney', nameKey: 'tzSydney', shortKey: 'tzSydneyShort' },
+    { id: 'America/New_York', nameKey: 'tzUsEast', shortKey: 'tzUsEastShort' },
+    { id: 'America/Los_Angeles', nameKey: 'tzUsWest', shortKey: 'tzUsWestShort' },
+    { id: 'UTC', nameKey: 'tzUtc', shortKey: 'tzUtcShort' }
+  ];
+
+  const tzFmtCache = new Map();
+  const tzOffsetCache = new Map();
+
+  function isValidTimeZone(tz) {
+    if (!tz || typeof tz !== 'string') return false;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function detectSystemTimeZone() {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return isValidTimeZone(tz) ? tz : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function readTimeZone() {
+    try {
+      const query = new URLSearchParams(location.protocol==='file:'
+        ? location.hash.slice(1) || location.search : location.search || location.hash.slice(1));
+      const explicit = query.get('tz');
+      if (isValidTimeZone(explicit)) return explicit;
+    } catch {}
+    try {
+      const raw = localStorage.getItem('rate90.v2.tz');
+      const parsed = raw === null ? DEFAULT_TZ : JSON.parse(raw);
+      return isValidTimeZone(parsed) ? parsed : DEFAULT_TZ;
+    } catch {
+      return DEFAULT_TZ;
+    }
+  }
+
   let currentLang = readLang();
+  let currentTz = readTimeZone();
+
+  function getTimeZone() {
+    return currentTz;
+  }
+
+  function setTimeZone(tz, { persist = true } = {}) {
+    currentTz = isValidTimeZone(tz) ? tz : DEFAULT_TZ;
+    if (persist) {
+      try { localStorage.setItem('rate90.v2.tz', JSON.stringify(currentTz)); } catch {}
+    }
+    return currentTz;
+  }
+
+  function formatUtcOffset(tz, atMs = Date.now()) {
+    const cacheKey = tz + ':' + Math.floor(atMs / 3600000);
+    if (tzOffsetCache.has(cacheKey)) return tzOffsetCache.get(cacheKey);
+    let label = 'UTC';
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        timeZoneName: 'shortOffset'
+      }).formatToParts(new Date(atMs));
+      const raw = parts.find(p => p.type === 'timeZoneName')?.value || 'GMT';
+      if (raw === 'GMT' || raw === 'UTC') label = 'UTC';
+      else label = raw.replace(/^GMT/, 'UTC');
+    } catch {
+      label = tz === DEFAULT_TZ ? 'UTC+8' : 'UTC';
+    }
+    tzOffsetCache.set(cacheKey, label);
+    return label;
+  }
+
+  function partsInTz(ms, tz = currentTz) {
+    if (!Number.isFinite(ms)) return null;
+    if (tz === DEFAULT_TZ) {
+      const iso = new Date(ms + 8 * 3600000).toISOString();
+      return { ymd: iso.slice(0, 10), hm: iso.slice(11, 16) };
+    }
+    if (tz === 'UTC') {
+      const iso = new Date(ms).toISOString();
+      return { ymd: iso.slice(0, 10), hm: iso.slice(11, 16) };
+    }
+    let fmt = tzFmtCache.get(tz);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      });
+      tzFmtCache.set(tz, fmt);
+    }
+    const parts = fmt.formatToParts(new Date(ms));
+    const map = {};
+    for (const p of parts) map[p.type] = p.value;
+    const hour = map.hour === '24' ? '00' : map.hour;
+    return {
+      ymd: map.year + '-' + map.month + '-' + map.day,
+      hm: hour + ':' + map.minute
+    };
+  }
+
+  function matchKickoffMs(m) {
+    if (!m) return null;
+    if (Number.isFinite(m.kickoff)) return m.kickoff;
+    if (m.date && m.time && /^\d{4}-\d{2}-\d{2}$/.test(m.date) && /^\d{2}:\d{2}/.test(m.time)) {
+      const ms = Date.parse(m.date + 'T' + m.time.slice(0, 5) + ':00+08:00');
+      return Number.isFinite(ms) ? ms : null;
+    }
+    return null;
+  }
+
+  function matchDateYmd(m, tz = currentTz) {
+    if (!m) return '';
+    const ms = matchKickoffMs(m);
+    if (ms != null) return partsInTz(ms, tz)?.ymd || m.date || '';
+    return m.date || '';
+  }
+
+  function matchTimeHm(m, tz = currentTz) {
+    if (!m) return '';
+    const ms = matchKickoffMs(m);
+    if (ms != null) return partsInTz(ms, tz)?.hm || m.time || '';
+    return m.time || '';
+  }
+
+  function timeZoneOptions() {
+    const sys = detectSystemTimeZone();
+    const list = PRESET_TZS.map(item => ({
+      id: item.id,
+      label: t(item.nameKey),
+      short: t(item.shortKey),
+      offset: formatUtcOffset(item.id),
+      isLocal: sys === item.id
+    }));
+    if (sys && !list.some(item => item.id === sys)) {
+      const city = sys.split('/').pop().replaceAll('_', ' ');
+      list.splice(1, 0, {
+        id: sys,
+        label: city,
+        short: formatUtcOffset(sys),
+        offset: formatUtcOffset(sys),
+        isLocal: true
+      });
+    }
+    if (!list.some(item => item.id === currentTz)) {
+      const city = currentTz.split('/').pop().replaceAll('_', ' ');
+      list.push({
+        id: currentTz,
+        label: city,
+        short: formatUtcOffset(currentTz),
+        offset: formatUtcOffset(currentTz),
+        isLocal: sys === currentTz
+      });
+    }
+    return list;
+  }
+
+  function timeZoneBadge() {
+    const hit = timeZoneOptions().find(item => item.id === currentTz);
+    return hit ? hit.short : formatUtcOffset(currentTz);
+  }
+
+  function timeZoneLabel() {
+    const hit = timeZoneOptions().find(item => item.id === currentTz);
+    return hit ? (hit.label + ' (' + hit.offset + ')') : currentTz;
+  }
 
   function applyHtmlLang(lang) {
     if (typeof document !== 'undefined' && document.documentElement) {
@@ -768,7 +1005,7 @@
   }
 
   function formatSpan(matches) {
-    const dates = matches.map(m => m.date).filter(Boolean).sort();
+    const dates = matches.map(m => matchDateYmd(m)).filter(Boolean).sort();
     if (!dates.length) return '';
     const first = formatDate(dates[0]);
     const last = formatDate(dates[dates.length - 1]);
@@ -909,6 +1146,16 @@
     readLang,
     getLang,
     setLang,
+    readTimeZone,
+    getTimeZone,
+    setTimeZone,
+    timeZoneOptions,
+    timeZoneBadge,
+    timeZoneLabel,
+    partsInTz,
+    matchKickoffMs,
+    matchDateYmd,
+    matchTimeHm,
     t,
     leagueName,
     teamName,

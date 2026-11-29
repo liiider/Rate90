@@ -6,8 +6,12 @@
   const t=(key,vars)=>i18n ? i18n.t(key,vars) : key;
   const teamLabel=team=>i18n ? i18n.teamName(team) : (team?.zh || team?.en || '');
   const leagueShort=id=>i18n ? i18n.leagueName(id,'short') : (leagues[id]?.short || '');
-  const stamp=t=>new Date(t+8*3600000).toISOString();
-  const day=g=>stamp(g.kickoff).slice(0,10);
+  const partsOf=ms=>{
+    if (i18n?.partsInTz) return i18n.partsInTz(ms);
+    const iso=new Date(ms+8*3600000).toISOString();
+    return {ymd:iso.slice(0,10), hm:iso.slice(11,16)};
+  };
+  const day=g=>partsOf(g.kickoff)?.ymd || '';
   const label=g=>roundName(g.league,g.round)+(g.leg?(' · '+(g.leg===1?t('leg1'):t('leg2'))):'');
   const gameSpan=games=>{
     const dates=games.map(day).filter(Boolean).sort();
@@ -50,9 +54,10 @@
   }
 
   function formatKickoff(g) {
-    const d=cnDate(day(g));
+    const p=partsOf(g.kickoff);
+    const d=cnDate(p?.ymd || '');
     return g.timeKnown
-      ? e(d)+' '+e(stamp(g.kickoff).slice(11,16))
+      ? e(d)+' '+e(p?.hm || '')
       : e(d)+' <span class="time-tbd">'+e(t('tbd'))+'</span>';
   }
 

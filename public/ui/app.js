@@ -29,9 +29,7 @@
     leagueRail,
     crest,
     detailHeroTags,
-    radarSvg,
     promoRail,
-    matchVerdict,
     dialogHead
   } = window.Rate90.components;
 
@@ -100,6 +98,7 @@
     peeked: new Set(),
     theme: readStore('theme', 'dark'),
     lang: i18n ? i18n.getLang() : 'zh',
+    tz: i18n ? i18n.getTimeZone() : 'Asia/Shanghai',
     details: new Map(),
     pendingDetails: new Set()
   };
@@ -148,33 +147,166 @@
         if (isActive) item.setAttribute('aria-current', 'page');
         else item.removeAttribute('aria-current');
       }
+      syncTopNavGlider(Boolean(lastViewSig));
     }
   }
-
-  applyTheme();
-  syncShellCopy();
 
   function announce(msg) {
     $('live-status').textContent = msg;
   }
 
+  const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  const runningAnims = new WeakMap();
+  const TAB_ORDER = { matches: 0, highlights: 1, rankings: 2, team: 3 };
+  const DETAIL_TAB_ORDER = { radar: 0, lineups: 1, substitutes: 2, stats: 3, events: 4, tactics: 5 };
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  }
+
+  function animateSwap(el, { dx = 0, dy = 0, duration = 230, blur = 2.2, scale = 1 } = {}) {
+    if (!el || typeof el.animate !== 'function') return;
+    const prev = runningAnims.get(el);
+    if (prev) {
+      try { prev.cancel(); } catch {}
+    }
+    const reduced = prefersReducedMotion();
+    const startTransform = scale !== 1
+      ? 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(' + scale + ')'
+      : 'translate3d(' + dx + 'px, ' + dy + 'px, 0)';
+    const endTransform = scale !== 1 ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, 0, 0)';
+    const startFrame = reduced
+      ? { opacity: 0.45 }
+      : {
+          opacity: 0,
+          transform: startTransform,
+          ...(blur > 0 ? { filter: 'blur(' + blur + 'px)' } : {})
+        };
+    const endFrame = reduced
+      ? { opacity: 1 }
+      : {
+          opacity: 1,
+          transform: endTransform,
+          ...(blur > 0 ? { filter: 'blur(0px)' } : {})
+        };
+    const anim = el.animate([startFrame, endFrame], {
+      duration: reduced ? 140 : duration,
+      easing: reduced ? 'ease' : EASE_OUT
+    });
+    runningAnims.set(el, anim);
+  }
+
+  function positionGlider(container, glider, target, { insetRatio = 0, animate = true } = {}) {
+    if (!container || !glider || !target) return;
+    const width = target.offsetWidth;
+    if (!width) return;
+    const inset = width * insetRatio;
+    const x = target.offsetLeft + inset;
+    const w = Math.max(16, width - inset * 2);
+    const y = target.offsetTop;
+    const h = target.offsetHeight;
+    const noAnim = !animate || prefersReducedMotion();
+    if (noAnim) glider.classList.add('is-instant');
+    glider.style.width = w.toFixed(1) + 'px';
+    if (insetRatio === 0) glider.style.height = h.toFixed(1) + 'px';
+    glider.style.transform = insetRatio === 0
+      ? 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0)'
+      : 'translate3d(' + x.toFixed(1) + 'px, 0, 0)';
+    container.classList.add('has-glider');
+    if (noAnim) {
+      void glider.offsetWidth;
+      glider.classList.remove('is-instant');
+    }
+  }
+
+  function syncTopNavGlider(animate = true) {
+    const nav = $('top-nav');
+    if (!nav) return;
+    let glider = nav.querySelector('.nav-glider');
+    if (!glider) {
+      glider = document.createElement('span');
+      glider.className = 'nav-glider';
+      glider.setAttribute('aria-hidden', 'true');
+      nav.prepend(glider);
+    }
+    const active = nav.querySelector('.top-nav-item.active');
+    positionGlider(nav, glider, active, { insetRatio: 0, animate });
+  }
+
+  function syncDetailGlider(animate = true) {
+    const tabs = $('match-facts')?.querySelector('.detail-tabs');
+    if (!tabs) return;
+    const glider = tabs.querySelector('.detail-tab-glider');
+    const active = tabs.querySelector('.detail-tab.active');
+    positionGlider(tabs, glider, active, { insetRatio: 0.2, animate });
+  }
+
+  window.addEventListener('resize', () => {
+    syncTopNavGlider(false);
+    syncDetailGlider(false);
+  });
+
   let railMounted = false;
   let lastTopBarSig = '';
+  let lastViewSig = '';
+  let lastNavState = null;
+  let pendingViewMotion = null;
+
+  applyTheme();
+  syncShellCopy();
+
+  function tzPopoverHtml() {
+    const opts = i18n?.timeZoneOptions ? i18n.timeZoneOptions() : [];
+    return opts.map(opt => {
+      const selected = opt.id === state.tz;
+      return '<button type="button" class="tz-opt' + (selected ? ' is-selected' : '') + '" role="option" aria-selected="' + String(selected) + '" data-act="pickTz" data-val="' + e(opt.id) + '">' +
+        '<span class="tz-opt-main">' +
+          '<span class="tz-opt-label">' + e(opt.label) + '</span>' +
+          (opt.isLocal ? '<span class="tz-opt-local">' + e(t('tzLocalTag')) + '</span>' : '') +
+        '</span>' +
+        '<span class="tz-opt-meta">' +
+          '<span class="tz-opt-offset">' + e(opt.offset) + '</span>' +
+          (selected ? '<span class="round-opt-check" aria-hidden="true">' + icon('check') + '</span>' : '') +
+        '</span>' +
+      '</button>';
+    }).join('');
+  }
 
   function renderTopBar() {
     const isDark = state.theme === 'dark';
     const lang = state.lang;
-    const sig = isDark + ':' + lang;
+    const tz = state.tz;
+    const sig = isDark + ':' + lang + ':' + tz;
     if (sig === lastTopBarSig) return;
     const bar = $('top-actions');
     const firstMount = !lastTopBarSig;
     if (firstMount) {
       bar.innerHTML =
+        '<div class="tz-picker-wrap">' +
+          '<button type="button" class="icon-btn tz-btn" id="tz-trigger" data-act="toggleTz" aria-expanded="false" aria-haspopup="listbox" aria-controls="tz-popover">' +
+            icon('globe') + '<span class="tz-btn-label"></span>' +
+          '</button>' +
+          '<div class="tz-popover" id="tz-popover" hidden role="listbox"></div>' +
+        '</div>' +
         '<button type="button" class="icon-btn lang-btn" data-act="lang"></button>' +
         '<button type="button" class="icon-btn" data-act="theme">' +
           icon(isDark ? 'sun' : 'moon') + '</button>';
     }
     lastTopBarSig = sig;
+    const tzBtn = bar.querySelector('#tz-trigger');
+    if (tzBtn) {
+      const badge = i18n?.timeZoneBadge ? i18n.timeZoneBadge() : 'UTC+8';
+      const labelEl = tzBtn.querySelector('.tz-btn-label');
+      if (labelEl) labelEl.textContent = badge;
+      const fullLabel = i18n?.timeZoneLabel ? i18n.timeZoneLabel() : badge;
+      tzBtn.title = t('tzSwitchTitle') + ' · ' + fullLabel;
+      tzBtn.setAttribute('aria-label', t('tzSwitchAria') + ' (' + fullLabel + ')');
+    }
+    const tzPop = bar.querySelector('#tz-popover');
+    if (tzPop) {
+      tzPop.setAttribute('aria-label', t('tzMenuAria'));
+      tzPop.innerHTML = tzPopoverHtml();
+    }
     const langBtn = bar.querySelector('[data-act="lang"]');
     if (langBtn) {
       langBtn.textContent = t('langBtnLabel');
@@ -204,25 +336,59 @@
     }
   }
 
+  function currentViewSig() {
+    const r = state.route;
+    return [r.tab, r.team, r.period, r.sort, r.league, r.round, r.allRounds, r.date, r.future, r.horizon, state.lang, state.tz].join('|');
+  }
+
+  function resolveViewMotion() {
+    if (pendingViewMotion) {
+      const m = pendingViewMotion;
+      pendingViewMotion = null;
+      return m;
+    }
+    if (!lastNavState) return null;
+    const prev = lastNavState;
+    const cur = state.route;
+    if (prev.tab !== cur.tab) {
+      const dir = (TAB_ORDER[cur.tab] ?? 0) >= (TAB_ORDER[prev.tab] ?? 0) ? 1 : -1;
+      return { dx: dir * 16, dy: 0, duration: 220 };
+    }
+    if (prev.round !== cur.round && typeof prev.round === 'number' && typeof cur.round === 'number') {
+      return { dx: cur.round > prev.round ? 14 : -14, dy: 0, duration: 200 };
+    }
+    return { dx: 0, dy: 8, duration: 200 };
+  }
+
   function render() {
     if (!state.catalog) return;
     syncShellCopy();
     renderTopBar();
     syncLeagueRail(state.route.tab === 'team' ? '' : state.route.league);
+    const sig = currentViewSig();
+    const shouldAnimate = Boolean(lastViewSig) && sig !== lastViewSig;
+    const motion = shouldAnimate ? resolveViewMotion() : null;
+    lastViewSig = sig;
+    lastNavState = { ...state.route };
+
+    const viewEl = $('view');
     if (state.route.tab === 'highlights') {
       document.title = t('highlightsTitle') + ' · Rate90';
-      $('view').innerHTML = highlightsView(state);
+      viewEl.innerHTML = highlightsView(state);
+      if (motion) animateSwap(viewEl, motion);
       return;
     }
     if (state.route.tab === 'rankings') {
       document.title = t('rankingsTitle') + ' · Rate90';
-      $('view').innerHTML = rankingsView(state);
+      viewEl.innerHTML = rankingsView(state);
+      if (motion) animateSwap(viewEl, motion);
       return;
     }
     if (state.route.tab === 'team') {
       const tm = state.route.team ? state.catalog.team(state.route.team) : null;
       document.title = (tm ? teamLabel(tm) : t('rankingsTitle')) + ' · Rate90';
-      $('view').innerHTML = teamView(state);
+      viewEl.innerHTML = teamView(state);
+      if (motion) animateSwap(viewEl, motion);
       return;
     }
     document.title = leagueShort(state.route.league) + ' · Rate90';
@@ -231,7 +397,8 @@
       window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data=>{state.catalog.prematch=data;})
         .catch(()=>{state.previewError=true;}).finally(()=>{state.previewLoading=false;if(state.route.future) render();});
     }
-    $('view').innerHTML = roundView(state);
+    viewEl.innerHTML = roundView(state);
+    if (motion) animateSwap(viewEl, motion);
   }
 
   function navigate(changes) {
@@ -334,7 +501,11 @@
       removeMatchFromUrl();
     }
     modal = { type, id };
-    if (type === 'details') detailTab = { activeTab: 'lineups', pendingTab: '', tacticalSide: 'home' };
+    if (type === 'details') {
+      const m = state.catalog?.byId.get(id);
+      const hasRadar = Array.isArray(m?.radar) && m.radar.length === 6 && m.radar.every(Number.isFinite);
+      detailTab = { activeTab: hasRadar ? 'radar' : 'lineups', pendingTab: '', tacticalSide: 'home' };
+    }
     dialog.dataset.view = type;
     renderModal();
     dialog.scrollTop = 0;
@@ -344,11 +515,49 @@
     if (type === 'details') loadFacts(id);
   }
 
-  function refreshFacts(id, focusSelection = false) {
+  function refreshFacts(id, focusSelection = false, motion = null) {
     const m = state.catalog.byId.get(id);
     const box = $('match-facts');
     if (!m || !box) return;
-    box.innerHTML = window.Rate90.renderMatchFacts(m, state.details.get(id), detailTab);
+    const loading = m.hasDetails && !state.details.has(id);
+    const html = window.Rate90.renderMatchFacts(m, state.details.get(id), { ...detailTab, loading });
+
+    const existingTabs = box.querySelector('.detail-tabs');
+    const existingPanel = box.querySelector('.detail-panel');
+    if (existingTabs && existingPanel) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      const nextTabs = tpl.content.querySelector('.detail-tabs');
+      const nextPanel = tpl.content.querySelector('.detail-panel');
+      const curVals = [...existingTabs.querySelectorAll('.detail-tab')].map(b => b.dataset.val).join(',');
+      const nextVals = nextTabs ? [...nextTabs.querySelectorAll('.detail-tab')].map(b => b.dataset.val).join(',') : '';
+      if (nextTabs && nextPanel && curVals === nextVals) {
+        const activeVal = nextTabs.querySelector('.detail-tab.active')?.dataset.val;
+        for (const btn of existingTabs.querySelectorAll('.detail-tab')) {
+          const isAct = btn.dataset.val === activeVal;
+          btn.classList.toggle('active', isAct);
+          btn.setAttribute('aria-selected', String(isAct));
+        }
+        existingPanel.replaceWith(nextPanel);
+        syncDetailGlider(true);
+        if (motion) {
+          const target = motion.selector ? box.querySelector(motion.selector) : nextPanel;
+          if (target) animateSwap(target, motion);
+        }
+        if (focusSelection) {
+          const selector = detailTab.pendingTab ? '[data-act="cancelPeek"]' : '[role="tab"][aria-selected="true"]';
+          box.querySelector(selector)?.focus();
+        }
+        return;
+      }
+    }
+
+    box.innerHTML = html;
+    syncDetailGlider(false);
+    if (motion) {
+      const target = motion.selector ? box.querySelector(motion.selector) : box.querySelector('.detail-panel');
+      if (target) animateSwap(target, motion);
+    }
     if (focusSelection) {
       const selector = detailTab.pendingTab ? '[data-act="cancelPeek"]' : '[role="tab"][aria-selected="true"]';
       box.querySelector(selector)?.focus();
@@ -405,29 +614,27 @@
 
     if (type === 'method') {
       const dims = Array.isArray(t('methodDims')) ? t('methodDims') : [];
-      const dimRows = dims.map(([name, weight, desc]) =>
+      const dimRows = dims.map(([name, desc]) =>
         '<li class="method-dim">' +
-          '<div class="method-dim-head"><b>' + e(name) + '</b><span>' + e(weight) + '</span></div>' +
-          '<div class="method-dim-bar" aria-hidden="true"><i style="width:' + e(weight) + '"></i></div>' +
+          '<b>' + e(name) + '</b>' +
           '<small>' + e(desc) + '</small>' +
         '</li>'
       ).join('');
       showDialog(dialogHead(t('method')) +
         '<div class="dialog-scroll method-sheet">' +
           '<p class="method-lead">' + e(t('methodBody')) + '</p>' +
-          '<p class="method-example">' + e(t('methodExample')) + '</p>' +
           '<h3 class="method-sub">' + e(t('methodTiersTitle')) + '</h3>' +
           '<div class="method-tiers">' +
             '<div class="method-tier">' +
-              '<span class="score-block tier-great" aria-hidden="true">8.0+</span>' +
+              '<span class="score-block great" aria-hidden="true">8.0+</span>' +
               '<div><b>' + e(t('methodTierInferno')) + '</b><small>' + e(t('methodTierInfernoDesc')) + '</small></div>' +
             '</div>' +
             '<div class="method-tier">' +
-              '<span class="score-block tier-good" aria-hidden="true">4.5+</span>' +
+              '<span class="score-block good" aria-hidden="true">4.5+</span>' +
               '<div><b>' + e(t('methodTierMid')) + '</b><small>' + e(t('methodTierMidDesc')) + '</small></div>' +
             '</div>' +
             '<div class="method-tier">' +
-              '<span class="score-block tier-low" aria-hidden="true">&lt;4.5</span>' +
+              '<span class="score-block low" aria-hidden="true">&lt;4.5</span>' +
               '<div><b>' + e(t('methodTierLow')) + '</b><small>' + e(t('methodTierLowDesc')) + '</small></div>' +
             '</div>' +
           '</div>' +
@@ -443,24 +650,13 @@
 
       const homeName = teamLabel(m.home);
       const awayName = teamLabel(m.away);
-      const meta = [leagueShort(m.league), roundName(m.league, m.round), cnDate(m.date), m.time].filter(Boolean);
+      const mYmd = i18n?.matchDateYmd ? i18n.matchDateYmd(m) : m.date;
+      const mHm = i18n?.matchTimeHm ? i18n.matchTimeHm(m) : m.time;
+      const meta = [leagueShort(m.league), roundName(m.league, m.round), cnDate(mYmd), mHm].filter(Boolean);
       const rated = Number.isFinite(m.rating);
-      const verdict = matchVerdict(m);
       const heroTags = detailHeroTags(m);
-      const facts = m.hasDetails && !state.details.has(m.id)
-        ? '<p class="match-note" role="status">' + e(t('loadingDetails')) + '</p>'
-        : window.Rate90.renderMatchFacts(m, state.details.get(m.id), detailTab);
-
-      const radarHtml = rated ? radarSvg(m, { w: 264, h: 168, r: 52, compact: false }) : '';
-      const radarCard = radarHtml
-        ? '<section class="detail-radar-card">' +
-            '<div class="detail-radar-head">' +
-              '<span class="detail-radar-title">' + e(t('radarTitle')) + '</span>' +
-              '<span class="detail-radar-badge">' + e(t('radarBadge')) + '</span>' +
-            '</div>' +
-            '<div class="detail-radar-body">' + radarHtml + '</div>' +
-          '</section>'
-        : '';
+      const loading = m.hasDetails && !state.details.has(m.id);
+      const facts = window.Rate90.renderMatchFacts(m, state.details.get(m.id), { ...detailTab, loading });
 
       const tierCls = ratingTier(m.rating).cls;
       showDialog(
@@ -470,17 +666,13 @@
             '<h2 id="dialog-title" class="sr">' + e(t('matchVs', { home: homeName, away: awayName })) + '</h2>' +
             '<div class="duel-stage">' +
               '<div class="duel-club">' + crest(m.home, 'lg') + '<b>' + e(homeName) + '</b></div>' +
-              '<div class="detail-plaque-wrap">' +
-                '<div class="detail-plaque ' + tierCls + '" aria-label="' + e(rated ? t('ratingAria', { score: m.rating.toFixed(1) }) : t('noRating')) + '">' +
-                  '<div class="plaque-num">' + (rated ? m.rating.toFixed(1) + '<small>/10</small>' : '—') + '</div></div>' +
-                (verdict ? '<span class="plaque-verdict ' + verdict.cls + '">' + e(verdict.label) + '</span>' : '') +
-              '</div>' +
+              '<div class="detail-plaque ' + tierCls + '" aria-label="' + e(rated ? t('ratingAria', { score: m.rating.toFixed(1) }) : t('noRating')) + '">' +
+                '<div class="plaque-num">' + (rated ? m.rating.toFixed(1) + '<small>/10</small>' : '—') + '</div></div>' +
               '<div class="duel-club">' + crest(m.away, 'lg') + '<b>' + e(awayName) + '</b></div>' +
             '</div>' +
             heroTags +
           '</div>' +
           '<div class="detail-content">' +
-            radarCard +
             '<div id="match-facts">' + facts + '</div>' +
           '</div>' +
         '</div>' +
@@ -490,6 +682,7 @@
           '</div>' +
         '</div>'
       );
+      syncDetailGlider(false);
     }
   }
 
@@ -527,7 +720,7 @@
 
   dialog.addEventListener('cancel', ev => { ev.preventDefault(); closeModal(); });
   dialog.addEventListener('wheel', ev => {
-    const scroller = ev.target.closest?.('.detail-panel, .modal-list, .dialog-inner');
+    const scroller = ev.target.closest?.('.detail-panel, .dialog-scroll, .modal-list, .dialog-inner');
     if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) {
       ev.preventDefault();
       return;
@@ -549,10 +742,11 @@
     const map = new Map();
     const list = league === 'all' ? state.catalog.matches : state.catalog.matches.filter(m => m.league === league);
     for (const m of list) {
-      if (!m.date) continue;
-      const cur = map.get(m.date);
+      const ymd = i18n?.matchDateYmd ? i18n.matchDateYmd(m) : m.date;
+      if (!ymd) continue;
+      const cur = map.get(ymd);
       const next = Number.isFinite(m.rating) ? (m.rating >= 8 ? 3 : 2) : 1;
-      if (!cur || next > cur) map.set(m.date, next);
+      if (!cur || next > cur) map.set(ymd, next);
     }
     const feed=state.catalog.prematch;
     const today=window.Rate90.upcoming.day({kickoff:Date.now()});
@@ -561,6 +755,25 @@
       if ((league==='all' || league===g.league) && !map.has(date)) map.set(date, date > today ? 4 : 1);
     }
     return map;
+  }
+
+  function closeTzMenu() {
+    const pop = $('tz-popover');
+    if (pop) pop.hidden = true;
+    const trigger = $('tz-trigger');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleTzMenu() {
+    const pop = $('tz-popover');
+    const trigger = $('tz-trigger');
+    if (!pop || !trigger) return;
+    const willOpen = pop.hidden;
+    if (!willOpen) { closeTzMenu(); return; }
+    closeCalendar();
+    closeRoundMenu();
+    pop.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
   }
 
   function closeCalendar() {
@@ -584,6 +797,7 @@
     const willOpen = pop.hidden;
     if (!willOpen) { closeRoundMenu(); return; }
     closeCalendar();
+    closeTzMenu();
     pop.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     const target = pop.querySelector('.round-opt.is-selected');
@@ -643,6 +857,7 @@
     const willOpen = pop.hidden;
     if (!willOpen) { closeCalendar(); return; }
     closeRoundMenu();
+    closeTzMenu();
     const seed = state.route.date || state.catalog.defaultMatchDate || new Date().toISOString().slice(0, 10);
     const [y, m] = seed.split('-').map(Number);
     renderCalendar(y, m - 1);
@@ -672,7 +887,10 @@
 
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') {
-      if ($('round-popover')?.hidden === false) {
+      if ($('tz-popover')?.hidden === false) {
+        closeTzMenu();
+        $('tz-trigger')?.focus();
+      } else if ($('round-popover')?.hidden === false) {
         closeRoundMenu();
         $('round-trigger')?.focus();
       } else if ($('cal-popover')?.hidden === false) {
@@ -683,6 +901,8 @@
   });
 
   document.addEventListener('click', async ev => {
+    const tzpop = $('tz-popover');
+    if (tzpop && !tzpop.hidden && !ev.target.closest('.tz-picker-wrap')) closeTzMenu();
     const pop = $('cal-popover');
     if (pop && !pop.hidden && !ev.target.closest('.date-picker-wrap')) closeCalendar();
     const rpop = $('round-popover');
@@ -746,10 +966,13 @@
         chooseRound(val, 'round-trigger');
         break;
       case 'prevRound':
-      case 'nextRound': {
+        pendingViewMotion = { dx: -16, dy: 0, duration: 210 };
         chooseRound(val, 'round-trigger');
         break;
-      }
+      case 'nextRound':
+        pendingViewMotion = { dx: 16, dy: 0, duration: 210 };
+        chooseRound(val, 'round-trigger');
+        break;
       case 'toggleCal':
         toggleCalendar();
         break;
@@ -777,33 +1000,44 @@
         break;
       case 'detailTab':
         if (modal?.type === 'details') {
-          if (val === 'lineups' || val === 'substitutes' || state.peeked.has(modal.id + '/' + val)) {
+          const prevKey = detailTab.pendingTab || detailTab.activeTab;
+          const dir = (DETAIL_TAB_ORDER[val] ?? 0) >= (DETAIL_TAB_ORDER[prevKey] ?? 0) ? 1 : -1;
+          if (val === 'radar' || val === 'lineups' || val === 'substitutes' || state.peeked.has(modal.id + '/' + val)) {
             detailTab = { ...detailTab, activeTab: val, pendingTab: '' };
           } else {
             detailTab = { ...detailTab, pendingTab: val };
           }
-          refreshFacts(modal.id, true);
+          const motion = val === prevKey ? null
+            : detailTab.pendingTab ? { dx: 0, dy: 6, duration: 200, blur: 2, scale: 0.99 }
+            : val === 'radar' ? null
+            : { dx: dir * 10, dy: 0, duration: 240, blur: 2.5, scale: 0.992 };
+          refreshFacts(modal.id, true, motion);
         }
         break;
       case 'confirmPeek':
         if (modal?.type === 'details' && val === detailTab.pendingTab && ['stats','events','tactics'].includes(val)) {
           state.peeked.add(modal.id + '/' + val);
           detailTab = { ...detailTab, activeTab: val, pendingTab: '' };
-          refreshFacts(modal.id, true);
+          refreshFacts(modal.id, true, { dx: 0, dy: 8, duration: 200 });
         }
         break;
       case 'tacticalSide':
         if (modal?.type === 'details' && detailTab.activeTab === 'tactics' && !detailTab.pendingTab &&
-            (val === 'home' || val === 'away')) {
+            (val === 'home' || val === 'away') && detailTab.tacticalSide !== val) {
           detailTab.tacticalSide = val;
-          refreshFacts(modal.id);
+          refreshFacts(modal.id, false, {
+            dx: val === 'away' ? 12 : -12,
+            dy: 0,
+            duration: 180,
+            selector: '.coach-timeline, .tactics-empty'
+          });
           $('match-facts').querySelector('[data-act="tacticalSide"][aria-pressed="true"]')?.focus();
         }
         break;
       case 'cancelPeek':
         if (modal?.type === 'details') {
           detailTab = { ...detailTab, pendingTab: '' };
-          refreshFacts(modal.id, true);
+          refreshFacts(modal.id, true, { dx: 0, dy: 6, duration: 170 });
         }
         break;
       case 'close':
@@ -814,6 +1048,19 @@
         break;
       case 'copyLink':
         await copyMatchLink(val, btn);
+        break;
+      case 'toggleTz':
+        toggleTzMenu();
+        break;
+      case 'pickTz':
+        closeTzMenu();
+        if (val && i18n) {
+          state.tz = i18n.setTimeZone(val);
+          render();
+          if (modal) renderModal();
+          announce(t('tzSwitched', { tz: i18n.timeZoneLabel() }));
+          $('tz-trigger')?.focus();
+        }
         break;
       case 'lang':
         state.lang = state.lang === 'zh' ? 'en' : 'zh';
@@ -869,6 +1116,14 @@
         state.lang = next;
         if (i18n) i18n.setLang(next,{persist:false});
         railMounted = false;
+        render();
+        if (modal) renderModal();
+      }
+    } else if (ev.key === 'rate90.v2.tz' && i18n) {
+      const nextTz = i18n.readTimeZone();
+      if (nextTz !== state.tz) {
+        state.tz = nextTz;
+        i18n.setTimeZone(nextTz, { persist: false });
         render();
         if (modal) renderModal();
       }

@@ -135,3 +135,55 @@ test('integrated Highlights, Rankings, and Team views render in both Chinese and
   assert.match(cardZh,/radar-svg is-inferno/);
   assert.doesNotMatch(hlZh,/score-legend/);
 });
+
+test('timezone selector defaults to Beijing and converts card times and weekend spans consistently',async()=>{
+  const componentsSource=await readFile(new URL('../public/ui/components.js',import.meta.url),'utf8');
+  const viewsSource=await readFile(new URL('../public/ui/views.js',import.meta.url),'utf8');
+  const values=new Map();
+  const window={};
+  const document={documentElement:{}};
+  const location=new URL('https://rate90.example/');
+  const localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+  const context=vm.createContext({window,document,location,localStorage,URLSearchParams});
+  vm.runInContext(i18nSource,context);
+  const i18n=window.Rate90.i18n;
+  assert.equal(i18n.getTimeZone(),'Asia/Shanghai');
+
+  window.Rate90.catalog={
+    leagues:{l1:{name:'法甲',short:'法甲',image:'l1.png'},pl:{name:'英超',short:'英超',image:'pl.svg'}},
+    escapeHtml:v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+    ratingTier:r=>r>=8?{cls:'tier-great'}:{cls:'tier-good'},
+    cnDate:d=>i18n.formatDate(d),
+    dateSpan:rows=>i18n.formatSpan(rows),
+    roundName:(l,r)=>i18n.formatRound(l,r),
+    sortMatches:rows=>rows,
+    pickHeroIds:rows=>new Set(rows.slice(0,1).map(m=>m.id)),
+    latestPlayedRound:()=>11
+  };
+  vm.runInContext(componentsSource,context);
+  vm.runInContext(viewsSource,context);
+
+  const sat={id:'sat',league:'pl',round:11,date:'2026-11-21',time:'04:00',status:'finished',
+    home:{id:'1',en:'Arsenal',zh:'阿森纳'},away:{id:'2',en:'Chelsea',zh:'切尔西'},rating:8.2,styles:[],styleIds:[]};
+  const sunLate={id:'sun-late',league:'l1',round:11,date:'2026-11-23',time:'03:45',status:'finished',
+    home:{id:'3',en:'Marseille',zh:'马赛'},away:{id:'4',en:'Le Mans',zh:'勒芒'},rating:8.5,styles:[],styleIds:[]};
+
+  // Default Beijing (UTC+8): Saturday 04:00 & Monday 03:45 → span 11月21日 – 11月23日
+  const zhBeijing=window.Rate90.views.highlightsView({catalog:{matches:[sat,sunLate]},route:{league:'all',period:'weekend'}});
+  assert.match(zhBeijing,/11月21日 – 11月23日/);
+  assert.match(zhBeijing,/11月23日 03:45/);
+
+  // Switch to London (GMT = UTC+0 in November) + English: Fri Nov 20 20:00 & Sun Nov 22 19:45 → span Nov 20 – Nov 22
+  i18n.setTimeZone('Europe/London');
+  assert.equal(values.get('rate90.v2.tz'),'"Europe/London"');
+  i18n.setLang('en',{persist:false});
+  const enLondon=window.Rate90.views.highlightsView({catalog:{matches:[sat,sunLate]},route:{league:'all',period:'weekend'}});
+  assert.match(enLondon,/Nov 20 – Nov 22/);
+  assert.match(enLondon,/Nov 22 19:45/);
+  assert.match(enLondon,/Nov 20 20:00/);
+
+  // Switch to US Eastern (EST = UTC-5 in November): Sun Nov 22 14:45
+  i18n.setTimeZone('America/New_York');
+  const enNy=window.Rate90.views.highlightsView({catalog:{matches:[sat,sunLate]},route:{league:'all',period:'weekend'}});
+  assert.match(enNy,/Nov 22 14:45/);
+});
