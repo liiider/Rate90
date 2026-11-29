@@ -3,7 +3,18 @@ import {matchStyles} from './style-tags.mjs';
 import {publicMatchDetail} from './match-detail.mjs';
 
 export const ruleVersion = 'rate90-1.2.0';
+export const radarOrder = Object.freeze(['threat', 'continuity', 'suspense', 'exchanges', 'tempo', 'highlights']);
 const weights = Object.freeze({threat:25, tempo:15, continuity:20, exchanges:15, highlights:10, suspense:15});
+
+export function radarProfile(analysis) {
+  const c = analysis?.components;
+  if (!c) return null;
+  return radarOrder.map(key => {
+    const item = c[key];
+    if (!item || !Number.isFinite(item.points) || !item.weight) return 0;
+    return Math.max(0, Math.min(100, Math.round((item.points / item.weight) * 100)));
+  });
+}
 const sum = values => values.reduce((a, b) => a + b, 0);
 const scaled = (value, full) => Math.min(1, Math.max(0, value / full));
 const isCount = value => Number.isSafeInteger(value) && value >= 0;
@@ -137,9 +148,9 @@ export function formatFeed(feed, includeDetails = false) {
   const rated = matches.map(match => ({match, ...rateMatch(match)}));
   rated.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) ||
     a.match.kickoff.localeCompare(b.match.kickoff) || a.match.id.localeCompare(b.match.id));
-  return {...meta, ruleVersion, matches:rated.map(({match, rating, recommendation}, index) => {
+  return {...meta, ruleVersion, matches:rated.map(({match, rating, recommendation, analysis}, index) => {
     const {id, stage, kickoff, home, away} = match;
-    const card = {id, stage, kickoff, home, away, rating, recommendation, viewing:matchStyles(match, rating), topPick:index === 0 && recommendation === '看全场'};
+    const card = {id, stage, kickoff, home, away, rating, recommendation, radar:radarProfile(analysis), viewing:matchStyles(match, rating), topPick:index === 0 && recommendation === '看全场'};
     return includeDetails ? {...card, details:publicMatchDetail(match)} : card;
   })};
 }

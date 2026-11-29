@@ -56,10 +56,11 @@ export async function editLaunchReview(review, day) {
 const idsByLabel = new Map(Object.entries(styleLabels).map(([id,label]) => [label,id]));
 
 function publishedCard(card,details) {
-  const {id,stage,kickoff,home,away,rating,recommendation,viewing} = card;
+  const {id,stage,kickoff,home,away,rating,recommendation,radar,viewing} = card;
   const styleIds = Array.isArray(viewing?.styleIds) ? viewing.styleIds.filter(id => Object.hasOwn(styleLabels,id)) :
     (viewing?.styles ?? []).map(label => idsByLabel.get(label)).filter(Boolean);
-  const publicCard = {id,stage,kickoff,home,away,rating,recommendation,
+  const cleanRadar = Array.isArray(radar) && radar.length === 6 && radar.every(Number.isFinite) ? radar : null;
+  const publicCard = {id,stage,kickoff,home,away,rating,recommendation,radar:cleanRadar,
     viewing:{styles:styleIds.map(id => styleLabels[id]),styleIds},topPick:false};
   if (details) publicCard.details = storedMatchDetail(card.details,viewing?.pressure);
   return publicCard;

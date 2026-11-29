@@ -59,7 +59,9 @@ if [[ "$1" == publisher || "$1" == access ]]; then
   mv "$ops/publish.py.new" "$ops/publish.py"
   python3 "$ops/publish.py" --check-access
   if [[ "$1" == access ]]; then exit; fi
-  if python3 "$ops/publish.py"; then :; else echo '首次发布等待重试，后台将继续执行。'; fi
+  if [[ ! -e "$ops/receipt.json" ]]; then
+    if python3 "$ops/publish.py"; then :; else echo '首次发布等待下一次定时任务。'; fi
+  fi
   if user_service; then
     mkdir -p "$HOME/.config/systemd/user"
     cat > "$HOME/.config/systemd/user/rate90-publish.service" <<UNIT

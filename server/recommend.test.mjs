@@ -198,7 +198,13 @@ test('public cards and details omit scores and internal evidence; ties sort by I
   for (const [i, card] of plain.matches.entries()) {
     const {details, ...same} = revealed.matches[i];
     assert.deepEqual(card, same);
-    assert.deepEqual(Object.keys(card).sort(), ['id','stage','kickoff','home','away','rating','recommendation','topPick','viewing'].sort());
+    assert.deepEqual(Object.keys(card).sort(), ['id','stage','kickoff','home','away','rating','recommendation','radar','topPick','viewing'].sort());
+    if (Number.isFinite(card.rating)) {
+      assert.equal(card.radar.length, 6);
+      assert.ok(card.radar.every(v => Number.isInteger(v) && v >= 0 && v <= 100));
+    } else {
+      assert.equal(card.radar, null);
+    }
     assert.deepEqual(Object.keys(card.viewing).sort(), ['styleIds','styles']);
     assert.deepEqual(Object.keys(details).sort(), ['events','lineups','pressure','stats']);
   }

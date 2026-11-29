@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {readFile, realpath} from 'node:fs/promises';
+import {readFile, realpath, stat} from 'node:fs/promises';
 import {extname, isAbsolute, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import matches from '../server/matches-api.mjs';
@@ -15,9 +15,10 @@ const types = {
 };
 
 export async function handleRequest(req, res) {
-  let path;
+  let path, url;
   try {
-    path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    url = new URL(req.url, 'http://localhost');
+    path = decodeURIComponent(url.pathname);
   } catch {
     res.writeHead(400);
     return res.end();
@@ -40,8 +41,16 @@ export async function handleRequest(req, res) {
   try {
     const file = await realpath(resolve(publicRoot, '.' + (path.endsWith('/') ? path+'index.html' : path)));
     const rel = relative(publicRoot, file);
+    if (isAbsolute(rel) || rel.split(sep).some(part => part.startsWith('.'))) {
+      res.writeHead(404);
+      return res.end();
+    }
+    if (!path.endsWith('/') && (await stat(file)).isDirectory()) {
+      res.writeHead(308, {Location: url.pathname + '/' + url.search});
+      return res.end();
+    }
     const type = types[extname(file)];
-    if (isAbsolute(rel) || rel.split(sep).some(part => part.startsWith('.')) || !type) {
+    if (!type) {
       res.writeHead(404);
       return res.end();
     }

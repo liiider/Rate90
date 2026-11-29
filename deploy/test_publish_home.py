@@ -1,11 +1,15 @@
 import hashlib
 import importlib.util
 import json
+from io import BytesIO
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 module = importlib.util.spec_from_file_location('publisher', Path(__file__).with_name('publish-home.py'))
 pub = importlib.util.module_from_spec(module)
 module.loader.exec_module(pub)
@@ -49,7 +53,7 @@ class PublicationTest(unittest.TestCase):
 
     def write(self, generation, rule='1'):
         index = dict(ruleVersion=rule, updatedAt=f'2026-11-{generation:02}T00:00:00Z',
-                     fixtures=[{'id':'1'}], days={'2026-11-23':dict(file=self.stem, previewFile=self.stem+'-preview')})
+                     fixtures=[{'id':'1', 'rating':generation}], days={'2026-11-23':dict(file=self.stem, previewFile=self.stem+'-preview')})
         raw = pub.PREFIX + json.dumps(index).encode() + b';\n'
         (self.data/pub.INDEX).write_bytes(raw)
         return pub.git_blob(raw)
@@ -57,25 +61,63 @@ class PublicationTest(unittest.TestCase):
     def test_atomic_push_receipt_and_retry(self):
         self.publisher.check_access()
         old = self.head()
-        self.assertFalse(self.publisher.deploy())
+        self.assertTrue(self.publisher.deploy())
         published = self.head()
         self.assertNotEqual(old, published)
         tree = cmd('--git-dir', str(self.remote), 'ls-tree', '-r', '--name-only', 'main').splitlines()
         seo = pub.generate_pages(pub.parse_index((self.data/pub.INDEX).read_bytes()), [])
         self.assertEqual(set(tree), {'README', pub.ASSET+pub.INDEX, pub.ASSET+self.stem+'.js',
                                       pub.ASSET+self.stem+'-preview.js', *seo})
-        self.assertFalse(self.publisher.deploy())
+        self.assertTrue(self.publisher.deploy())
         self.assertEqual(self.head(), published)
         receipt = json.loads(self.publisher.receipt.read_text())
         self.publisher.record({**receipt, 'retryAfter': 0})
-        self.assertFalse(self.publisher.deploy())
-        retried = self.head()
-        self.assertNotEqual(retried, published)
+        self.assertTrue(self.publisher.deploy())
+        self.assertEqual(self.head(), published)
         self.live = self.write(1)
         self.assertTrue(self.publisher.deploy())
-        self.assertEqual(self.head(), retried)
+        self.assertEqual(self.head(), published)
         self.publisher.online = lambda *_: self.fail('unchanged snapshot contacted production')
         self.assertTrue(self.publisher.deploy())
+
+    def test_metadata_only_index_does_not_publish(self):
+        self.publisher.deploy()
+        head = self.head()
+        index = pub.parse_index((self.data / pub.INDEX).read_bytes())
+        index['revision'] = 'new scan'
+        index['updatedAt'] = '2026-11-02T00:00:00Z'
+        index['fixtures'][0]['observedAt'] = index['updatedAt']
+        (self.data/pub.INDEX).write_bytes(pub.PREFIX + json.dumps(index).encode() + b';\n')
+        self.assertTrue(self.publisher.deploy())
+        self.assertEqual(head, self.head())
+
+    def test_expired_snapshots_are_removed_from_the_next_deployment(self):
+        self.publisher.deploy()
+        obsolete = pub.ASSET + 'collected/2026-11-22-' + '2' * 20 + '.js'
+        self.publisher.head()
+        head = self.head()
+        self.publisher.git('read-tree', head)
+        blob = self.publisher.git('hash-object', '-w', '--stdin', data=b'obsolete').decode().strip()
+        self.publisher.git('update-index', '--index-info', data=f'100644 {blob}\t{obsolete}\n'.encode())
+        tree = self.publisher.git('write-tree').decode().strip()
+        commit = self.publisher.git('commit-tree', tree, '-p', head, '-m', 'Historical snapshot').decode().strip()
+        self.publisher.git('push', self.remote.as_uri(), commit + ':refs/heads/main')
+        self.assertTrue(self.publisher.deploy())
+        paths = cmd('--git-dir', str(self.remote), 'ls-tree', '-r', '--name-only', 'main').splitlines()
+        self.assertNotIn(obsolete, paths)
+        self.assertIn(pub.ASSET + self.stem + '.js', paths)
+
+    def test_scheduled_publishing_is_limited_to_two_windows(self):
+        from datetime import datetime
+        at = lambda value: datetime.fromisoformat('2026-11-29T' + value + '+08:00')
+        self.publisher.deploy = lambda: True
+        self.assertTrue(self.publisher.scheduled(at('10:00:00')))
+        self.assertEqual(json.loads(self.publisher.schedule.read_text())['slot'],
+                         pub.publish_slot(at('10:00:00')))
+        with patch.object(self.publisher, 'deploy', return_value=True) as deploy:
+            for value in ['10:29:59', '10:30:00', '10:31:00', '18:29:59', '18:30:00', '18:45:00']:
+                self.assertTrue(self.publisher.scheduled(at(value)))
+            self.assertEqual(deploy.call_count, 2)
 
     def test_guides_include_only_rated_completed_matches_and_generate_stable_links(self):
         index = {'updatedAt':'2026-11-25T10:00:00Z','fixtures':[
@@ -91,10 +133,23 @@ class PublicationTest(unittest.TestCase):
         self.assertIn(b'100%', pages['public/en/rankings/index.html'])
         self.assertIn(b'lang=en', pages['public/en/teams/team-one-1/index.html'])
         self.assertIn(b'https://r90.liderrr.cc/en/teams/team-one-1/', pages['public/sitemap.xml'])
+        self.assertIn(b'href="../weekend/"', pages['public/en/rankings/index.html'])
+        self.assertNotIn(b'href="../weekend/index.html"', pages['public/en/rankings/index.html'])
         for contents in pages.values():
             self.assertNotIn(b'99-88',contents)
             self.assertNotIn(b'match=future',contents)
             self.assertNotIn(b'match=old',contents)
+
+    def test_online_accepts_transformed_html_but_rejects_an_old_guide(self):
+        publisher=pub.Publisher(self.app,self.state,self.remote.as_uri())
+        raw=(self.data/pub.INDEX).read_bytes()
+        pages=pub.generate_pages(pub.parse_index(raw),[])
+        hub=pages['public/en/index.html']
+        transformed=hub.replace(b'\n', b'').replace(b'</head>',b'<script src="cdn.js"></script></head>')
+        with patch.object(pub,'urlopen',side_effect=[BytesIO(raw),BytesIO(pages['public/sitemap.xml']),BytesIO(transformed)]):
+            self.assertTrue(publisher.online(pub.git_blob(raw),pages))
+        with patch.object(pub,'urlopen',side_effect=[BytesIO(raw),BytesIO(pages['public/sitemap.xml']),BytesIO(b'<html>Old page</html>')]):
+            self.assertFalse(publisher.online(pub.git_blob(raw),pages))
 
     def test_prematch_only_update(self):
         self.publisher.deploy()
@@ -157,7 +212,7 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.publisher.deploy()
         self.assertFalse(self.publisher.receipt.exists())
-        self.assertFalse(self.publisher.deploy())
+        self.assertTrue(self.publisher.deploy())
         self.assertEqual(cmd('--git-dir', str(self.remote), 'show', 'main:README'), 'concurrent edit')
 
 

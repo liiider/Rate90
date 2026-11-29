@@ -25,7 +25,7 @@ export async function loadBaseline(dir = assetDirectory) {
 
 export async function publishCollected(db,base,dir = assetDirectory) {
   const scans = [...LEAGUES.keys()].map(id => Number(getMeta(db,'calendar:'+id+':at')) || 0);
-  const revision = ['round-reasons-v3-tactics2', ruleVersion, getMeta(db,'revision') ?? '0', ...scans].join('/');
+  const revision = ['round-reasons-v4-radar1', ruleVersion, getMeta(db,'revision') ?? '0', ...scans].join('/');
   const previous = await optionalIndex(dir,'collected-index');
   if (previous?.revision === revision) return;
   const rows = db.prepare('SELECT id,fixture,facts,fetched_at,observed_at,styles_at,phase FROM games WHERE fixture IS NOT NULL ORDER BY id').all();
@@ -106,6 +106,7 @@ export async function publishCollected(db,base,dir = assetDirectory) {
     for (const card of preview.matches) {
       const fixture = indexedFixtures.get(card.id);
       if (fixture && card.viewing) Object.assign(fixture,{styles:card.viewing.styles,styleIds:card.viewing.styleIds});
+      if (fixture && Number.isFinite(fixture.rating) && Array.isArray(card.radar)) fixture.radar = card.radar;
     }
     const previewFile = file+'-preview';
     await atomicAsset(dir,previewFile,preview,true);

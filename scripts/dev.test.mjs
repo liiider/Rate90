@@ -33,6 +33,10 @@ test('the local site serves the home page and every entry script with its declar
   assert.equal(Number(head.headers.get('content-length')), Buffer.byteLength(page.body));
   assert.equal((await request('/world-cup-2022.html')).statusCode, 200);
   assert.equal((await request('/matchweek.html')).statusCode, 200);
+  const guideRedirect = await request('/en?lang=en');
+  assert.equal(guideRedirect.statusCode, 308);
+  assert.equal(guideRedirect.headers.get('location'), '/en/?lang=en');
+  assert.equal((await request('/en/')).statusCode, 200);
 });
 
 test('static and API requests use the correct HTTP errors and allowed methods', async () => {

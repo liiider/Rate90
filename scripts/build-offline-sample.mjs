@@ -128,7 +128,9 @@ export async function buildOfflineSnapshot({roundDir, baseDir = assetDirectory, 
     await atomicAsset(outputDir, previewFile, preview, true);
     index.days[day] = {file, previewFile};
     for (const card of preview.matches) {
-      index.matches[card.id] = {day, rating:card.rating, styles:card.viewing?.styles ?? [], styleIds:card.viewing?.styleIds ?? [],
+      index.matches[card.id] = {day, rating:card.rating,
+        ...(Array.isArray(card.radar) ? {radar:card.radar} : {}),
+        styles:card.viewing?.styles ?? [], styleIds:card.viewing?.styleIds ?? [],
         ...(fixedScores.has(card.id) ? {capturedAt:null} : {})};
     }
   }

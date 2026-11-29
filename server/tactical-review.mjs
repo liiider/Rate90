@@ -99,6 +99,17 @@ function reviewParagraph(text) {
   return kept.join('').trim().replace(/；$/u,'。');
 }
 
+const editorialAsideEn = /\b(?:cannot|can't|could not|couldn't|unable to)\s+(?:(?:reliably|conclusively|definitively)\s+)?(?:prove|confirm|infer|conclude|determine whether|establish (?:that|whether|why))\b|\b(?:data|records?|evidence|line-?ups?|statistics|reports?)\b[^.!?;]{0,60}\b(?:do not|does not|did not|don't|doesn't|didn't|cannot|can't|could not|couldn't|are insufficient to|is insufficient to)\s+(?:prove|confirm|establish|demonstrate|infer|determine|explain why)\b|\b(?:not enough|insufficient|no (?:direct|clear|conclusive|reliable|sufficient))\s+(?:evidence|data|records?)\b/i;
+const englishSentences = new Intl.Segmenter('en',{granularity:'sentence'});
+function reviewEnglish(text) {
+  if (!englishText(text,1600)) return '';
+  const normalized = text.replaceAll('’',"'");
+  if (!editorialAsideEn.test(normalized)) return text.trim();
+  return [...englishSentences.segment(text)].flatMap(({segment})=>segment.match(/[^;]+;?/g)??[])
+    .filter(sentence=>!editorialAsideEn.test(sentence.replaceAll('’',"'")))
+    .map(sentence=>sentence.trim()).filter(Boolean).join(' ').replace(/;$/u,'.');
+}
+
 export function checkedReview(answer, context) {
   if (answer?.side !== context.targetSide || !Number.isFinite(answer.score) || answer.score<0 || answer.score>10 ||
       !Array.isArray(answer.nodes) || answer.nodes.length<3 || answer.nodes.length>24) throw Error('战术复盘格式无效');
@@ -115,11 +126,12 @@ export function checkedReview(answer, context) {
     const analysis = reviewParagraph(node.analysis);
     const comment = reviewParagraph(node.comment);
     if (!analysis || !comment || analysis===comment) throw Error('战术节点缺少独立分析或点评');
-    if (!englishText(node.analysisEn,1600) || !englishText(node.commentEn,1600) ||
-        node.analysisEn.trim()===node.commentEn.trim()) throw Error('战术节点缺少英文分析或点评');
+    const analysisEn = reviewEnglish(node.analysisEn);
+    const commentEn = reviewEnglish(node.commentEn);
+    if (!analysisEn || !commentEn || analysisEn===commentEn) throw Error('战术节点缺少英文分析或点评');
     last=end.rank;
     return {time:start.rank===end.rank ? start.time : start.time+'–'+end.time,analysis,comment,
-      analysisEn:node.analysisEn.trim(),commentEn:node.commentEn.trim()};
+      analysisEn,commentEn};
   });
   return {nodes,score:answer.score};
 }
@@ -136,15 +148,16 @@ async function requestReview(ai, context, instructions) {
 }
 
 const askTactics = (ai, context) => requestReview(ai,context,tacticalInstructions);
-const translateTactics = (ai, context) => requestReview(ai,context,`Translate each existing Chinese tactical review paragraph into natural football English. Preserve the published text's facts, scope, judgments, names, figures and chronological order. Use the provided English names where applicable. Return only JSON {"nodes":[{"analysisEn":"…","commentEn":"…"}]}, with one entry in exactly the same order for each input node. Do not alter the rating or add analysis.`);
+const translateTactics = (ai, context) => requestReview(ai,context,`Translate each existing Chinese tactical review paragraph into natural football English. Preserve the published text's facts, scope, judgments, names, figures and chronological order. Use the provided English names where applicable. Return only JSON {"nodes":[{"analysisEn":"…","commentEn":"…"}]}, with one entry in exactly the same order for each input node. Do not alter the rating, add analysis or introduce source-limit disclaimers.`);
 
 export function translatedReview(review, answer) {
   if (!Array.isArray(answer?.nodes) || answer.nodes.length!==review.nodes?.length) throw Error('英文复盘节点数量异常');
   return {...review,nodes:review.nodes.map((node,i)=>{
-    const {analysisEn,commentEn}=answer.nodes[i]??{};
-    if (!englishText(analysisEn,1600) || !englishText(commentEn,1600) || analysisEn.trim()===commentEn.trim())
+    const analysisEn = reviewEnglish(answer.nodes[i]?.analysisEn);
+    const commentEn = reviewEnglish(answer.nodes[i]?.commentEn);
+    if (!analysisEn || !commentEn || analysisEn===commentEn)
       throw Error('英文复盘内容无效');
-    return {...node,analysisEn:analysisEn.trim(),commentEn:commentEn.trim()};
+    return {...node,analysisEn,commentEn};
   })};
 }
 

@@ -4,11 +4,12 @@ Rate90 帮你在知道比分之前挑一场值得回看的足球比赛。可以�
 
 Rate90 is a spoiler-free football replay guide for the Champions League and Europe's top five leagues. Compare watchability ratings, discover pre-match recommendations and explore each coach's tactical decisions after the match. [English replay guide](https://r90.liderrr.cc/en/).
 
-## 双语内容与搜索指南
+## 双语内容与整体导航
 
+- 顶栏统一提供「赛程 / 精选 / 榜单」三个频道（中英双语、浅深双主题），可在任意视图按联赛筛选，点击球队可进入整季无剧透回看档案。
 - 赛前推荐和战术复盘同步输出中英文，共用推荐结果、评分和节点。已有中文复盘由日常采集任务逐批补齐英文译文。
-- 英文搜索指南（`/en/`）提供周末推荐、赛事、球队及五大联赛赛季观赏性榜单。发布器使用当期公开评分快照生成静态页面、`sitemap.xml` 和 `robots.txt`，与数据一同发布。
-- 本地可运行 `python3 deploy/seo_pages.py` 预览搜索指南。正式域名使用 Cloudflare Web Analytics 记录访问，离线预览不发送统计。
+- 英文静态落地页（`/en/`）与主站完全共用 `site.css` 视觉体系、双主题和语言互跳，提供周末精选、赛事、球队及五大联赛赛季观赏性榜单，并同步生成 `sitemap.xml` 和 `robots.txt`。
+- 本地可运行 `python3 deploy/seo_pages.py` 重新生成静态落地页。正式域名使用 Cloudflare Web Analytics 记录访问，离线预览不发送统计。
 
 ## v0.2.1 中英文前端 · 2026-11-25
 
@@ -47,7 +48,7 @@ npm start
 
 ## 自行采集和更新
 
-正式站的 Linux 服务器每天北京时间 09:45 增量归档 BSD 数据。采集服务按赛程检查比赛，覆盖范围内的新比赛完赛且资料就绪后，为主客队分别生成战术复盘。已生成的一方会被跳过。发布服务把新快照推送到 GitHub 的 `main` 分支，正式站随之更新。
+正式站的 Linux 服务器每天北京时间 09:45 增量归档 BSD 数据。采集服务按赛程检查比赛，覆盖范围内的新比赛完赛且资料就绪后，为主客队分别生成战术复盘。已生成的一方会被跳过。发布服务每天北京时间 10:30、18:30 集中检查业务数据的变化，有实际内容更新时将快照推送到 GitHub 的 `main` 分支。历史生成文件随发布清理，部署验证失败时只复查上线状态。需要即时发布时，在 Linux 上运行 `python3 ~/.local/share/rate90-publish/publish.py`。
 
 1. 在项目根目录创建 `.env.local`，写入 `BSD_API_TOKEN=<你的 BSD API 密钥>`，将占位符替换为自己的密钥。也可以通过进程环境提供同名变量。
 2. 新安装且没有历史样本时，创建 `data/` 目录和 `data/bsd-sample.json` 文件，文件内容为 `{"matches":[]}`。已有样本的安装直接沿用原文件。

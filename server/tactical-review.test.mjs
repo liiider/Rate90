@@ -65,9 +65,16 @@ test('publish the observable decision and its trade-off without an evidentiary a
   const node=data.nodes[1];
   node.analysis='对手只完成一脚射门；这些记录不足以证明皇马主动回收了防线。';
   node.comment='我赞成保留反击的接应点。球队从中路无法推进，边路仍能出球。';
+  node.analysisEn='The opposition had one shot (0.25 xG); the available records do not establish that Madrid dropped deep.';
+  node.commentEn='The team could not establish control in midfield. The wide outlet remained available.';
   const published=checkedReview(data,ctx).nodes[1];
   assert.equal(published.analysis,'对手只完成一脚射门。');
   assert.equal(published.comment,node.comment);
+  assert.equal(published.analysisEn,'The opposition had one shot (0.25 xG).');
+  assert.equal(published.commentEn,node.commentEn);
+  node.commentEn='The available data cannot confirm whether the shape changed.';
+  assert.throws(()=>checkedReview(data,ctx),/缺少英文/);
+  node.commentEn='The wide outlet remained available.';
   node.comment='现有记录不能证明压迫高度改变。';
   assert.throws(()=>checkedReview(data,ctx),/缺少独立/);
   node.comment='换人记录本身不足以把这个失球归到替补。';
