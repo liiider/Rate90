@@ -14,7 +14,7 @@ export function englishText(value,max=1000) {
     /\p{Script=Latin}/u.test(value) && !/\p{Script=Han}/u.test(value);
 }
 export function aiSettings(env=process.env) {
-  const model='gpt-6.2-sol';
+  const model='gpt-6-luna';
   const key=env.RATE90_AI_KEY || env.OPENAI_API_KEY;
   if (!key) return null;
   const url=new URL((env.RATE90_AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/,'')+'/responses');
