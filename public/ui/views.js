@@ -1,10 +1,11 @@
 (() => {
   'use strict';
-  const {leagues, roundName, dateSpan, cnDate, sortMatches, pickHeroIds, latestPlayedRound, escapeHtml: e} = window.Rate90.catalog;
-  const {matchCard, leagueIcon, icon, canWatch} = window.Rate90.components;
+  const {leagues, roundName, dateSpan, cnDate, sortMatches, pickHeroIds, latestPlayedRound, ratingTier, escapeHtml: e} = window.Rate90.catalog;
+  const {matchCard, leagueIcon, crest, icon, canWatch} = window.Rate90.components;
   const i18n = window.Rate90.i18n;
   const t = (key, vars) => i18n ? i18n.t(key, vars) : key;
   const leagueShort = id => i18n ? i18n.leagueName(id, 'short') : (leagues[id]?.short || '全部赛事');
+  const teamLabel = team => i18n ? i18n.teamName(team) : (team?.zh || team?.en || '');
 
   function seasonInfo(games) {
     const playable = games.filter(canWatch);
@@ -20,7 +21,7 @@
     };
   }
 
-  function roundView({catalog, route, watched, previewError}) {
+  function roundView({catalog, route, previewError}) {
     const {league, round, allRounds, date, future, horizon} = route;
     const all = league === 'all';
     const isAllRounds = !future && !date && Boolean(allRounds);
@@ -242,5 +243,216 @@
         sorted.map(m => matchCard(m,{showLeagueIcon:false,isHero:heroes.has(m.id)})).join('') + '</div></section>';
     }).join('');
   }
-  window.Rate90.views = {roundView};
+
+  function ratedSeasonGames(catalog) {
+    const rated = catalog.matches.filter(m => m.status === 'finished' && Number.isFinite(m.rating) && m.date);
+    if (!rated.length) return { games: [], latestMs: Date.now(), seasonSpan: '' };
+    const latestDate = rated.reduce((max, m) => m.date > max ? m.date : max, '');
+    const y = Number(latestDate.slice(0, 4));
+    const mo = Number(latestDate.slice(5, 7));
+    const startYear = mo >= 7 ? y : y - 1;
+    const startStr = startYear + '-07-01';
+    const endStr = (startYear + 1) + '-07-01';
+    const games = rated.filter(m => m.date >= startStr && m.date < endStr);
+    const latestMs = Math.max(...games.map(m => Date.parse(m.date + 'T' + (m.time || '12:00') + ':00+08:00')).filter(Number.isFinite));
+    const seasonSpan = startYear + '/' + String((startYear + 1) % 100).padStart(2, '0');
+    return { games, latestMs, seasonSpan };
+  }
+
+  function matchKickoffMs(m) {
+    return Date.parse(m.date + 'T' + (m.time || '12:00') + ':00+08:00') || 0;
+  }
+
+  function highlightsView({ catalog, route }) {
+    const { league, period } = route;
+    const isWeekend = period === 'weekend';
+    const { games, latestMs } = ratedSeasonGames(catalog);
+    const scoped = league === 'all' ? games : games.filter(m => m.league === league);
+
+    let filtered = [];
+    let spanText = '';
+    if (isWeekend) {
+      const asOfUtc = new Date(latestMs);
+      const dayOfWeek = asOfUtc.getUTCDay(); // 0=Sun..6=Sat; Friday=5
+      const daysSinceFri = (dayOfWeek - 5 + 7) % 7;
+      const fri = new Date(Date.UTC(asOfUtc.getUTCFullYear(), asOfUtc.getUTCMonth(), asOfUtc.getUTCDate() - daysSinceFri));
+      const mon = new Date(fri.getTime() + 3 * 86400000);
+      filtered = scoped.filter(m => {
+        const ms = matchKickoffMs(m);
+        return ms >= fri.getTime() && ms < mon.getTime();
+      });
+      // Cards show Beijing dates, including Monday's early European Sunday fixtures.
+      spanText = dateSpan(filtered) || t('highlightsSubWeekend');
+    } else {
+      const cutoff = latestMs - 7 * 86400000;
+      filtered = scoped.filter(m => matchKickoffMs(m) >= cutoff);
+      spanText = dateSpan(filtered) || t('highlightsSub7d');
+    }
+
+    const sorted = [...filtered].sort((a, b) => b.rating - a.rating || matchKickoffMs(b) - matchKickoffMs(a) || a.id.localeCompare(b.id)).slice(0, 24);
+    const heroes = pickHeroIds(sorted);
+    const all = league === 'all';
+    const dockIcon = !all ? leagueIcon(league, 'dock-ic') : '';
+    const titleMain = all ? t('highlightsTitle') : leagueShort(league);
+    const subTitle = all ? (isWeekend ? t('periodWeekend') : t('period7d')) : t('highlightsTitle');
+
+    const dock = '<div class="filter-dock round-dock">' +
+      '<div class="dock-title">' + dockIcon +
+        '<div class="dock-heading">' +
+          '<h1>' + e(titleMain) + '<span class="dock-sep" aria-hidden="true">·</span><span class="dock-round">' + e(subTitle) + '</span></h1>' +
+          '<span class="dock-span">' + e(spanText || (isWeekend ? t('highlightsSubWeekend') : t('highlightsSub7d'))) + '</span>' +
+        '</div></div>' +
+      '<div class="dock-controls">' +
+        '<div class="seg-control" role="group">' +
+          '<button type="button" class="seg-btn' + (!isWeekend ? ' active' : '') + '" data-act="period" data-val="7d" aria-pressed="' + String(!isWeekend) + '">' + e(t('period7d')) + '</button>' +
+          '<button type="button" class="seg-btn' + (isWeekend ? ' active' : '') + '" data-act="period" data-val="weekend" aria-pressed="' + String(isWeekend) + '">' + e(t('periodWeekend')) + '</button>' +
+        '</div>' +
+      '</div></div>';
+
+    if (!sorted.length) {
+      return dock + '<p class="state-card">' + e(t('highlightsEmpty')) + '</p>';
+    }
+
+    return dock + '<section class="round-group is-merged-group"><div class="card-stack">' +
+      sorted.map(m => matchCard(m, { showLeagueIcon: all, showCompetition: true, isHero: heroes.has(m.id) })).join('') +
+    '</div></section>';
+  }
+
+  function rankingsView({ catalog, route }) {
+    const { league, sort } = route;
+    const byAvg = sort === 'avg';
+    const { games, seasonSpan } = ratedSeasonGames(catalog);
+    const all = league === 'all';
+    const leagueList = all ? ['pl', 'll', 'sa', 'bl', 'l1'] : [league];
+    const dockIcon = !all ? leagueIcon(league, 'dock-ic') : '';
+    const titleMain = all ? t('rankingsTitle') : leagueShort(league);
+    const subTitle = all ? t('seasonFmt', { span: seasonSpan || '2026/27' }) : t('rankingsTitle');
+
+    const dock = '<div class="filter-dock round-dock">' +
+      '<div class="dock-title">' + dockIcon +
+        '<div class="dock-heading">' +
+          '<h1>' + e(titleMain) + '<span class="dock-sep" aria-hidden="true">·</span><span class="dock-round">' + e(subTitle) + '</span></h1>' +
+          '<span class="dock-span">' + e(t('rankingsSub')) + '</span>' +
+        '</div></div>' +
+      '<div class="dock-controls">' +
+        '<div class="seg-control" role="group">' +
+          '<button type="button" class="seg-btn' + (!byAvg ? ' active' : '') + '" data-act="rankSort" data-val="share" aria-pressed="' + String(!byAvg) + '">' + e(t('sortShare')) + '</button>' +
+          '<button type="button" class="seg-btn' + (byAvg ? ' active' : '') + '" data-act="rankSort" data-val="avg" aria-pressed="' + String(byAvg) + '">' + e(t('sortAvg')) + '</button>' +
+        '</div>' +
+      '</div></div>';
+
+    const sectionsHtml = leagueList.map(code => {
+      const minGames = code === 'cl' ? 3 : 5;
+      const grouped = new Map();
+      for (const m of games) {
+        if (m.league !== code) continue;
+        for (const side of ['home', 'away']) {
+          const team = m[side];
+          if (!team?.id) continue;
+          if (!grouped.has(team.id)) grouped.set(team.id, { team, scores: [] });
+          grouped.get(team.id).scores.push(m.rating);
+        }
+      }
+      const rows = [...grouped.values()]
+        .filter(item => item.scores.length >= minGames)
+        .map(({ team, scores }) => {
+          const count = scores.length;
+          const full = scores.filter(s => s >= 8).length;
+          const share = full / count;
+          const avg = scores.reduce((a, b) => a + b, 0) / count;
+          return { team, count, full, share, avg };
+        })
+        .sort((a, b) => byAvg
+          ? (b.avg - a.avg || b.share - a.share || teamLabel(a.team).localeCompare(teamLabel(b.team)))
+          : (b.share - a.share || b.avg - a.avg || teamLabel(a.team).localeCompare(teamLabel(b.team))));
+
+      const heading = all
+        ? '<header class="round-heading">' + leagueIcon(code, 'heading-ic') + '<h2>' + e(leagueShort(code)) + '</h2><span>' + e(t('seasonFmt', { span: seasonSpan })) + '</span></header>'
+        : '';
+
+      if (!rows.length) {
+        return '<section class="rank-section">' + heading + '<p class="state-card">' + e(t('rankingsEmpty')) + '</p></section>';
+      }
+
+      const tbody = rows.map((row, idx) => {
+        const displayAvg = Number(row.avg.toFixed(1));
+        const tier = ratingTier(displayAvg);
+        const pct = Math.round(row.share * 100);
+        return '<tr class="' + (idx < 3 ? 'is-top-rank' : '') + '">' +
+          '<td class="col-pos">' + (idx + 1) + '</td>' +
+          '<td class="col-team"><button type="button" class="rank-team-link" data-act="team" data-val="' + e(row.team.id) + '">' +
+            crest(row.team, 'card') + '<span>' + e(teamLabel(row.team)) + '</span></button></td>' +
+          '<td>' + row.count + '</td>' +
+          '<td><span class="rank-share-cell"><span class="rank-bar-track" aria-hidden="true"><span class="rank-bar-fill" style="width:' + pct + '%"></span></span><span class="rank-share-val">' + pct + '%</span></span></td>' +
+          '<td><span class="rank-avg-pill ' + tier.cls + '">' + displayAvg.toFixed(1) + '</span></td>' +
+        '</tr>';
+      }).join('');
+
+      return '<section class="rank-section" data-league="' + e(code) + '">' + heading +
+        '<div class="rank-card"><div class="rank-table-wrap"><table class="rank-table">' +
+          '<thead><tr>' +
+            '<th class="col-pos" scope="col">' + e(t('colPos')) + '</th>' +
+            '<th class="col-team" scope="col">' + e(t('colTeam')) + '</th>' +
+            '<th scope="col">' + e(t('colRated')) + '</th>' +
+            '<th scope="col">' + e(t('colFullPicks')) + '</th>' +
+            '<th scope="col">' + e(t('colAvg')) + '</th>' +
+          '</tr></thead><tbody>' + tbody + '</tbody>' +
+        '</table></div></div></section>';
+    }).join('');
+
+    return dock + sectionsHtml + '<p class="rank-note">' + e(t('rankingsNote')) + '</p>';
+  }
+
+  function teamView({ catalog, route }) {
+    const teamId = route.team;
+    const byDate = route.sort === 'date';
+    const { games, seasonSpan } = ratedSeasonGames(catalog);
+    const teamGames = games.filter(m => m.home.id === teamId || m.away.id === teamId);
+    const backBtn = '<button type="button" class="team-back-btn" data-act="backRankings">' + icon('left') + '<span>' + e(t('backToRankings')) + '</span></button>';
+
+    if (!teamGames.length) {
+      return backBtn + '<p class="state-card">' + e(t('teamNotFound')) + '</p>';
+    }
+
+    const team = catalog.team(teamId);
+    const count = teamGames.length;
+    const full = teamGames.filter(m => m.rating >= 8).length;
+    const avg = teamGames.reduce((sum, m) => sum + m.rating, 0) / count;
+    const sorted = [...teamGames].sort((a, b) => byDate
+      ? (matchKickoffMs(b) - matchKickoffMs(a) || b.rating - a.rating)
+      : (b.rating - a.rating || matchKickoffMs(b) - matchKickoffMs(a) || a.id.localeCompare(b.id)));
+    const heroes = pickHeroIds(sorted);
+
+    const hero = '<div class="team-hero-card">' +
+      '<div class="team-hero-id">' +
+        crest(team, 'lg') +
+        '<div class="team-hero-meta">' +
+          '<h1>' + e(teamLabel(team)) + '</h1>' +
+          '<p class="team-hero-sub">' + e(t('teamSeasonSub', { span: seasonSpan || '2026/27' })) + '</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="team-kpi-strip">' +
+        '<div class="team-kpi"><strong>' + count + '</strong><span>' + e(t('teamKpiRated')) + '</span></div>' +
+        '<div class="team-kpi"><strong>' + avg.toFixed(1) + '</strong><span>' + e(t('teamKpiAvg')) + '</span></div>' +
+        '<div class="team-kpi"><strong>' + full + '</strong><span>' + e(t('teamKpiFull')) + '</span></div>' +
+      '</div>' +
+    '</div>';
+
+    const bar = '<div class="filter-dock">' +
+      '<div class="dock-title"><div class="dock-heading">' +
+        '<span class="dock-span">' + e(dateSpan(teamGames)) + '</span>' +
+      '</div></div>' +
+      '<div class="dock-controls">' +
+        '<div class="seg-control" role="group">' +
+          '<button type="button" class="seg-btn' + (!byDate ? ' active' : '') + '" data-act="teamSort" data-val="rating" aria-pressed="' + String(!byDate) + '">' + e(t('teamSortRating')) + '</button>' +
+          '<button type="button" class="seg-btn' + (byDate ? ' active' : '') + '" data-act="teamSort" data-val="date" aria-pressed="' + String(byDate) + '">' + e(t('teamSortDate')) + '</button>' +
+        '</div>' +
+      '</div></div>';
+
+    return backBtn + hero + bar + '<section class="round-group is-merged-group"><div class="card-stack">' +
+      sorted.map(m => matchCard(m, { showLeagueIcon: true, showCompetition: true, isHero: !byDate && heroes.has(m.id) })).join('') +
+    '</div></section>';
+  }
+
+  window.Rate90.views = { roundView, highlightsView, rankingsView, teamView };
 })();

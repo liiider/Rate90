@@ -302,6 +302,19 @@ test('language switches teams, match details and guard labels and survives a rel
   assert.match(visibleText(page.querySelector('#view')),/曼城/);
 });
 
+test('English guide links retain the chosen route language without changing the saved language', async t => {
+  const saved={'rate90.v2.lang':'"zh"'};
+  const {window,document}=await openApp(t,home+'?lang=en',saved);
+  assert.equal(document.documentElement.lang,'en');
+  assert.equal(window.localStorage.getItem('rate90.v2.lang'),'"zh"');
+  action(document,'league','pl').click();
+  assert.equal(new URL(window.location.href).searchParams.get('lang'),'en');
+  assert.equal(window.localStorage.getItem('rate90.v2.lang'),'"zh"');
+  const returned=await openApp(t,home,Object.fromEntries(Object.entries(window.localStorage)));
+  assert.equal(returned.document.documentElement.lang,'zh-CN');
+  assert.equal(action(returned.document,'nav','highlights').textContent,'精选');
+});
+
 test('direct-file entry supports the old top link and hash-addressed match details', async t => {
   const index = new URL('index.html', publicRoot);
   const legacy = await openApp(t, index.href + '#view=top');

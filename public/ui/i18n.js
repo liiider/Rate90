@@ -64,7 +64,7 @@
     zh: {
       skip: '跳到比赛列表',
       brandAria: 'Rate90 首页',
-      brandTag: '只看精彩足球',
+      brandTag: '我们不在意比分，所以这里没有',
       leagueFilterAria: '联赛筛选',
       leagueListAria: '赛事列表',
       loadingRatings: '正在载入比赛评分…',
@@ -72,10 +72,86 @@
       footerAria: '页脚',
       about: '关于 Rate90',
       method: '评分方法',
-      replayGuide: '回看指南',
+      mainNavAria: '主导航',
+      navMatches: '赛程',
+      navHighlights: '精选',
+      navRankings: '榜单',
+      highlightsTitle: '精选回看',
+      period7d: '近 7 天',
+      periodWeekend: '最新周末',
+      highlightsSub7d: '最近 7 天最高分无剧透推荐',
+      highlightsSubWeekend: '最新周末比赛日跨赛事高分精选',
+      highlightsEmpty: '该时段暂无已评分的完赛比赛。',
+      rankingsTitle: '球队观赏性榜',
+      rankingsSub: '按 8.0+ 必看场次占比与场均分排序 · 联赛满 5 场、欧冠满 3 场入榜',
+      sortShare: '按必看率',
+      sortAvg: '按场均分',
+      colPos: '#',
+      colTeam: '球队',
+      colRated: '场次',
+      colFullPicks: '8.0+ 必看率',
+      colAvg: '场均分',
+      rankingsEmpty: '当前赛事已评场次不足，暂未生成榜单。',
+      rankingsNote: '点击任意球队，查看该队本赛季全部无剧透回看列表。',
+      backToRankings: '返回榜单',
+      teamKpiRated: '已评场次',
+      teamKpiAvg: '场均观赏分',
+      teamKpiFull: '8.0+ 必看',
+      teamSortRating: '按评分',
+      teamSortDate: '按时间',
+      teamSeasonSub: '{span} 赛季无剧透回看档案',
+      teamNotFound: '未找到该球队的赛季评分记录。',
       translationPending: '英文译文即将更新',
       aboutBody: 'Rate90 是一份无剧透的足球回看指南，收录欧冠和五大联赛。选一轮比赛，看评分和推荐理由，再决定今晚看哪场。',
       methodBody: 'Rate90 不按最终比分或球队名气打分，而是依据全场过程数据从六个量化维度加权计分，满分 10 分。',
+      methodExample: '例如一场 0∶0 若持续对攻、扑救频出，完全可能排在早早失去悬念的大比分前面。',
+      legendLabel: '无剧透观赏分',
+      legendDesc: '按攻防过程打分，不剧透比分',
+      legendFull: '8.0+ 看全场',
+      legendHighlights: '4.5–7.9 看集锦',
+      legendSkip: '<4.5 可跳过',
+      legendHow: '如何打分',
+      verdictInferno: '神仙局 · 必看全场',
+      verdictFull: '建议看全场',
+      verdictHighlights: '建议看集锦',
+      verdictSkip: '可跳过',
+      promoAria: '关于 Rate90',
+      promoKicker: '没有剧透 · 告别平庸',
+      promoTitle: '只看 90 分钟神仙爽局！',
+      promoPillars: [
+        '精彩对决，一秒决定',
+        '熬夜？帮你挑出最值得的那一场',
+        '除了精彩？直击教练席，看懂比分之外的战术博弈'
+      ],
+      promoScope: '欧冠 · 五大联赛',
+      promoHow: '怎么打分 →',
+      radarTitle: '观赏性六维画像',
+      radarBadge: '无剧透',
+      radarAria: '六维观赏性雷达图',
+      radarDims: [
+        ['门前杀机', '门前杀机'],
+        ['全程高能', '全程高能'],
+        ['悬念迭起', '悬念迭起'],
+        ['精彩对攻', '精彩对攻'],
+        ['攻防节奏', '攻防节奏'],
+        ['高光瞬间', '高光瞬间']
+      ],
+      methodTiersTitle: '分数怎么看',
+      methodTierInferno: '9.0+ 神仙局 · 8.0–8.9 看全场',
+      methodTierInfernoDesc: '攻防质量、持续性与悬念兼备，值得留出完整 90 分钟。',
+      methodTierMid: '4.5–7.9 看集锦',
+      methodTierMidDesc: '有明确高光但节奏不够持续；低于 4.5 分若命中「名场面频出」也归入此档。',
+      methodTierLow: '4.5 以下 可跳过',
+      methodTierLowDesc: '机会稀疏或早早失去悬念，把时间留给更精彩的场次。',
+      methodDimsTitle: '六大过程维度（rate90-1.2.0）',
+      methodDims: [
+        ['门前杀机', '25%', '全场非点球有效 xG 总量与单脚机会质量'],
+        ['全程高能', '20%', '机会覆盖的比赛时长占比与最长沉闷间隔'],
+        ['悬念迭起', '15%', '平局或一球差时长、扳平反超与末段关键机会'],
+        ['精彩对攻', '15%', '双方机会均衡度、互有威胁窗口与攻势换边'],
+        ['攻防节奏', '15%', '全场射门密度与关键威胁机会数量'],
+        ['高光瞬间', '10%', '世界波、中柱与高难度扑救（xGOT）看点']
+      ],
       langBtnLabel: 'EN',
       langSwitchTitle: 'Switch to English',
       langSwitchAria: '切换为英文',
@@ -193,7 +269,7 @@
     en: {
       skip: 'Skip to matches',
       brandAria: 'Rate90 Home',
-      brandTag: 'Watch Only Great Football',
+      brandTag: 'We don’t care about the score, so it’s not here',
       leagueFilterAria: 'Competition filter',
       leagueListAria: 'Competitions',
       loadingRatings: 'Loading match ratings…',
@@ -201,10 +277,86 @@
       footerAria: 'Footer',
       about: 'About Rate90',
       method: 'Rating Method',
-      replayGuide: 'Replay Guide',
+      mainNavAria: 'Primary navigation',
+      navMatches: 'Matches',
+      navHighlights: 'Highlights',
+      navRankings: 'Rankings',
+      highlightsTitle: 'Top Replays',
+      period7d: 'Last 7 Days',
+      periodWeekend: 'Latest Weekend',
+      highlightsSub7d: 'Highest-rated spoiler-free replays from the last seven days',
+      highlightsSubWeekend: 'Best spoiler-free matches from the latest weekend',
+      highlightsEmpty: 'No rated completed matches in this window yet.',
+      rankingsTitle: 'Watchability Rankings',
+      rankingsSub: 'Ranked by 8.0+ full-match pick share and average rating · Min. 5 league / 3 UCL games',
+      sortShare: 'By 8.0+ Share',
+      sortAvg: 'By Avg. Rating',
+      colPos: '#',
+      colTeam: 'Team',
+      colRated: 'Rated',
+      colFullPicks: '8.0+ Picks',
+      colAvg: 'Avg.',
+      rankingsEmpty: 'More rated matches are needed for this table.',
+      rankingsNote: 'Select any club to browse its full season of spoiler-free replays.',
+      backToRankings: 'Back to Rankings',
+      teamKpiRated: 'Rated',
+      teamKpiAvg: 'Avg. Rating',
+      teamKpiFull: '8.0+ Picks',
+      teamSortRating: 'By Rating',
+      teamSortDate: 'By Date',
+      teamSeasonSub: '{span} season spoiler-free replay archive',
+      teamNotFound: 'No rated season matches found for this club.',
       translationPending: 'English translation is being prepared.',
       aboutBody: 'Rate90 is a spoiler-free football replay guide covering the Champions League and Europe\'s top five leagues. Pick a round, check ratings and tags, and choose tonight\'s match.',
       methodBody: 'Rate90 never rates by final scoreline or club reputation. Every match is scored out of 10 from six weighted quantitative dimensions measured across the full 90 minutes.',
+      methodExample: 'A gripping 0–0 full of chances and top saves can outscore an early-settled rout.',
+      legendLabel: 'Watchability Score',
+      legendDesc: 'Rated on 90-min play, never final score',
+      legendFull: '8.0+ Watch Full',
+      legendHighlights: '4.5–7.9 Highlights',
+      legendSkip: '<4.5 Skip',
+      legendHow: 'How it works',
+      verdictInferno: 'Instant Classic · Watch Full',
+      verdictFull: 'Watch Full',
+      verdictHighlights: 'Highlights',
+      verdictSkip: 'Skip',
+      promoAria: 'About Rate90',
+      promoKicker: 'NO SPOILERS · NO DULL 90S',
+      promoTitle: '90 minutes of pure classics!',
+      promoPillars: [
+        'Thrillers picked in a second',
+        'Staying up late? Lock in the one worth watching',
+        'Want more? Step into the dugout for the tactical chess'
+      ],
+      promoScope: 'UCL · Top 5',
+      promoHow: 'How we rate →',
+      radarTitle: 'Watchability Profile',
+      radarBadge: 'Spoiler-Free',
+      radarAria: 'Six-dimension watchability radar',
+      radarDims: [
+        ['Goal Threat', 'Threat'],
+        ['Nonstop Action', 'Nonstop'],
+        ['Match Drama', 'Drama'],
+        ['End-to-End', 'End-to-End'],
+        ['Match Tempo', 'Tempo'],
+        ['Big Moments', 'Moments']
+      ],
+      methodTiersTitle: 'Reading the Score',
+      methodTierInferno: '9.0+ Classic · 8.0–8.9 Watch Full',
+      methodTierInfernoDesc: 'Sustained quality, threat, and tension — worth the full 90 minutes.',
+      methodTierMid: '4.5–7.9 Highlights',
+      methodTierMidDesc: 'Memorable spells without full-match rhythm; low-rated games with a Highlight Reel burst also qualify.',
+      methodTierLow: 'Below 4.5 Skip',
+      methodTierLowDesc: 'Sparse chances or settled too early — save your time for better fixtures.',
+      methodDimsTitle: 'Six Quantitative Dimensions (rate90-1.2.0)',
+      methodDims: [
+        ['Goal Threat', '25%', 'Non-penalty effective xG volume and per-shot chance quality'],
+        ['Nonstop Action', '20%', 'Share of minutes covered by chances and longest quiet spell'],
+        ['Match Drama', '15%', 'Time spent level or within one goal, comebacks and late chances'],
+        ['End-to-End', '15%', 'Balance of threat between both sides and momentum swings'],
+        ['Match Tempo', '15%', 'Shot pace and total key chances created'],
+        ['Big Moments', '10%', 'Screamer shot quality, woodwork hits and top-drawer saves (xGOT)']
+      ],
       langBtnLabel: '中文',
       langSwitchTitle: '切换为中文',
       langSwitchAria: 'Switch to Chinese',
@@ -545,12 +697,10 @@
   }
 
   function readLang() {
-    const query = new URLSearchParams(location.search || (location.protocol==='file:' ? location.hash.slice(1) : ''));
+    const query = new URLSearchParams(location.protocol==='file:'
+      ? location.hash.slice(1) || location.search : location.search || location.hash.slice(1));
     const explicit = query.get('lang');
-    if (explicit==='en' || explicit==='zh') {
-      try {localStorage.setItem('rate90.v2.lang', JSON.stringify(explicit));} catch {}
-      return explicit;
-    }
+    if (explicit==='en' || explicit==='zh') return explicit;
     try {
       const raw = localStorage.getItem('rate90.v2.lang');
       const parsed = raw === null ? 'zh' : JSON.parse(raw);
@@ -574,11 +724,11 @@
     return currentLang;
   }
 
-  function setLang(lang) {
+  function setLang(lang, {persist=true}={}) {
     currentLang = lang === 'en' ? 'en' : 'zh';
-    try {
-      localStorage.setItem('rate90.v2.lang', JSON.stringify(currentLang));
-    } catch {}
+    if (persist) {
+      try {localStorage.setItem('rate90.v2.lang', JSON.stringify(currentLang));} catch {}
+    }
     applyHtmlLang(currentLang);
     return currentLang;
   }
@@ -756,6 +906,7 @@
 
   window.Rate90 = window.Rate90 || {};
   window.Rate90.i18n = {
+    readLang,
     getLang,
     setLang,
     t,

@@ -103,7 +103,8 @@
       }
       if (file) detailFiles.set(id, file);
       else detailFiles.delete(id);
-      rows.set(id, {...previous, ...schedule, id, ...(alias ? {alias} : {}), rating:score?.rating ?? null,
+      const radar = Array.isArray(score?.radar) && score.radar.length === 6 ? score.radar : null;
+      rows.set(id, {...previous, ...schedule, id, ...(alias ? {alias} : {}), rating:score?.rating ?? null, radar,
         styles:tags?.styles ?? [], styleIds:tags?.styleIds ?? [], stylesCapturedAt:useStyles ? stylesAt : tags?.stylesCapturedAt,
         capturedAt:useNew ? fixture.capturedAt : score?.capturedAt, observedAt:olderSchedule ? previous.observedAt : observedAt});
     }
@@ -146,6 +147,7 @@
       if (replacement && replacement !== m.id && rows.has(replacement)) superseded.set(m.id,replacement);
     }
     const matches = [...rows.values()].filter(m => !superseded.has(m.id) && m.status !== 'unresolved').map(m => ({...m, round:m.round || '轮次待定', id:String(m.id), home:team(m.home), away:team(m.away),
+      radar:Array.isArray(m.radar) && m.radar.length === 6 ? m.radar : null,
       styles:m.styles ?? [], styleIds:m.styleIds ?? [], hasDetails:detailFiles.has(m.id), time:m.time || ''}));
     const byId = new Map(matches.map(m => [m.id, m]));
     for (const match of matches) if (match.alias) byId.set(match.alias, match);

@@ -232,20 +232,8 @@
     return '<div class="detail-hero-tags" aria-label="' + e(t('matchTagsAria')) + '">' + items + '</div>';
   }
 
-  function watchLabel(m, watched) {
-    return '去看 ' + m.home.zh + ' 对 ' + m.away.zh + '，打开咪咕体育首页' + (watched ? '，已看过' : '');
-  }
-
   function canWatch(m) {
     return m.status === 'finished' || (m.status == null && Number.isFinite(m.rating));
-  }
-
-  function watchLink(m, watched) {
-    if (!canWatch(m)) return '';
-    return '<a class="btn watch-link' + (watched ? ' is-watched' : '') + '" data-act="watch" data-val="' + e(m.id) +
-      '" href="https://www.miguvideo.com/" target="_blank" rel="noopener noreferrer" title="打开咪咕体育首页" aria-label="' +
-      e(watchLabel(m, watched)) + '">' +
-      '<span class="watch-text">去看</span><span class="watch-icon">' + icon(watched ? 'check' : 'external') + '</span></a>';
   }
 
   function cardTierClass(rating, isHero) {
@@ -262,6 +250,7 @@
     const time = cnDate(m.date) + (m.time ? ' ' + m.time : '');
     const crestSize = isHero ? 'hero' : 'card';
     const tags = styleTagPills(m);
+    const popover = scorePopover(m);
     return '<article class="match-card' + (isHero ? ' is-hero' : '') + (tags ? ' has-tags' : '') + cardTierClass(m.rating, isHero) + '">' +
       (Number.isFinite(m.rating) && (m.rating >= 8 || isHero) ? '<span class="card-glow" aria-hidden="true"></span>' : '') +
       '<button type="button" class="card-details" data-act="details" data-val="' + e(m.id) + '">' +
@@ -276,7 +265,7 @@
           '<span class="side home"><span class="team-name">' + e(teamLabel(m.home)) + '</span>' + crest(m.home, crestSize) + '</span>' +
           '<span class="vs">vs</span>' +
           '<span class="side away">' + crest(m.away, crestSize) + '<span class="team-name">' + e(teamLabel(m.away)) + '</span></span>' +
-          '<span class="card-score">' + scoreBlock(m.rating) + '</span>' +
+          '<span class="card-score' + (popover ? ' has-radar' : '') + '">' + scoreBlock(m.rating) + popover + '</span>' +
         '</span>' +
       '</button>' +
     '</article>';
@@ -290,6 +279,91 @@
       '</span>' +
       scoreMini(m.rating) +
     '</button>';
+  }
+
+  function radarSvg(m, { w = 300, h = 212, r = 68, compact = false } = {}) {
+    const vals = m?.radar;
+    if (!Array.isArray(vals) || vals.length !== 6 || !vals.every(Number.isFinite)) return '';
+    const dims = Array.isArray(t('radarDims')) ? t('radarDims') : [
+      ['门前杀机', '门前杀机'], ['全程高能', '全程高能'], ['悬念迭起', '悬念迭起'],
+      ['精彩对攻', '精彩对攻'], ['攻防节奏', '攻防节奏'], ['高光瞬间', '高光瞬间']
+    ];
+    const cx = w / 2;
+    const cy = h / 2 + 2;
+    const rankedIdx = vals.map((v, idx) => ({ v, idx })).sort((a, b) => b.v - a.v || a.idx - b.idx);
+    const top2 = new Set(rankedIdx.slice(0, 2).map(x => x.idx));
+    const isInferno = Number.isFinite(m.rating) && m.rating >= 9.0;
+    const pt = (i, ratio) => {
+      const ang = (-90 + i * 60) * Math.PI / 180;
+      return [cx + Math.cos(ang) * r * ratio, cy + Math.sin(ang) * r * ratio];
+    };
+    const hex = ratio => [0, 1, 2, 3, 4, 5].map(i => pt(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
+    const dataPts = vals.map((v, i) => pt(i, Math.max(0.12, Math.min(1, v / 100))));
+    const poly = dataPts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
+    const rings = [0.34, 0.67, 1].map((ratio, idx) =>
+      '<polygon class="radar-ring' + (idx === 2 ? ' is-outer' : '') + '" points="' + hex(ratio) + '"/>'
+    ).join('');
+    const spokes = [0, 1, 2, 3, 4, 5].map(i => {
+      const [x, y] = pt(i, 1);
+      return '<line class="radar-spoke" x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+    }).join('');
+    const dots = dataPts.map(([x, y], i) => {
+      const isTop = top2.has(i);
+      const rad = isTop ? (compact ? 3.2 : 4) : (compact ? 2.2 : 2.6);
+      return '<circle class="radar-dot' + (isTop ? ' is-top' : '') + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad + '"/>';
+    }).join('');
+    const offset = compact ? 15 : 19;
+    const labels = dims.map((pair, i) => {
+      const ang = (-90 + i * 60) * Math.PI / 180;
+      const lx = cx + Math.cos(ang) * (r + offset);
+      const ly = cy + Math.sin(ang) * (r + offset);
+      const anchor = i === 0 || i === 3 ? 'middle' : (i === 1 || i === 2 ? 'start' : 'end');
+      const dy = i === 0 ? '-2' : i === 3 ? '10' : '4';
+      const isTop = top2.has(i);
+      const label = compact ? pair[1] : pair[0];
+      return '<text class="radar-label' + (isTop ? ' is-top' : '') + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) +
+        '" dy="' + dy + '" text-anchor="' + anchor + '" font-size="' + (compact ? 10 : 11) + '">' + e(label) + '</text>';
+    }).join('');
+    const roleAttr = compact ? 'aria-hidden="true"' : 'role="img" aria-label="' + e(t('radarAria')) + '"';
+    return '<svg class="radar-svg' + (isInferno ? ' is-inferno' : '') + '" viewBox="0 0 ' + w + ' ' + h + '" style="max-width:' + w + 'px" ' + roleAttr + '>' +
+      rings + spokes + '<polygon class="radar-area" points="' + poly + '"/>' + dots + labels + '</svg>';
+  }
+
+  function scorePopover(m) {
+    if (!Number.isFinite(m?.rating) || !Array.isArray(m?.radar) || m.radar.length !== 6) return '';
+    const v = matchVerdict(m);
+    const svg = radarSvg(m, { w: 224, h: 164, r: 50, compact: true });
+    if (!svg) return '';
+    return '<span class="score-popover" aria-hidden="true">' +
+      '<span class="popover-head">' +
+        '<span class="popover-verdict">' + e(v ? v.label : '') + '</span>' +
+        '<span class="popover-score">' + m.rating.toFixed(1) + '</span>' +
+      '</span>' +
+      svg +
+    '</span>';
+  }
+
+  function promoRail() {
+    const pillars = Array.isArray(t('promoPillars')) ? t('promoPillars') : [];
+    return '<div class="promo-card">' +
+      '<div class="promo-kicker">' + e(t('promoKicker')) + '</div>' +
+      '<h2 class="promo-title">' + e(t('promoTitle')) + '</h2>' +
+      '<ul class="promo-pillars">' +
+        pillars.map(line => '<li><span class="promo-dot" aria-hidden="true"></span><span>' + e(line) + '</span></li>').join('') +
+      '</ul>' +
+      '<div class="promo-foot">' +
+        '<span class="promo-scope">' + e(t('promoScope')) + '</span>' +
+        '<button type="button" class="promo-how" data-act="method">' + e(t('promoHow')) + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function matchVerdict(m) {
+    if (!Number.isFinite(m?.rating)) return null;
+    if (m.rating >= 9.0) return { label: t('verdictInferno'), cls: 'is-inferno' };
+    if (m.rating >= 8.0) return { label: t('verdictFull'), cls: 'is-full' };
+    if (m.rating >= 4.5 || (m.styleIds || []).includes('highlight-reel')) return { label: t('verdictHighlights'), cls: 'is-hl' };
+    return { label: t('verdictSkip'), cls: 'is-skip' };
   }
 
   function dialogHead(title, eyebrow = '') {
@@ -315,9 +389,10 @@
     detailHeroTags,
     matchCard,
     canWatch,
-    watchLink,
-    watchLabel,
     miniMatchRow,
+    radarSvg,
+    promoRail,
+    matchVerdict,
     dialogHead
   };
 })();

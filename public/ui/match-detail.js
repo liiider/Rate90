@@ -202,7 +202,7 @@
   function tacticalTimeLabel(time) {
     if (time === '赛前') return t('tacticalXI');
     if (time === '终场') return t('tacticalSummary');
-    return time;
+    return String(time ?? '').replaceAll('中场', t('halftime'));
   }
 
   function tacticalSection(m, detail, side) {

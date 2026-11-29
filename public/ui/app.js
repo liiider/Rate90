@@ -29,10 +29,13 @@
     leagueRail,
     crest,
     detailHeroTags,
+    radarSvg,
+    promoRail,
+    matchVerdict,
     dialogHead
   } = window.Rate90.components;
 
-  const { roundView } = window.Rate90.views;
+  const { roundView, highlightsView, rankingsView, teamView } = window.Rate90.views;
 
   const $ = id => document.getElementById(id);
   const dialog = $('overlay');
@@ -53,25 +56,34 @@
 
   function routeFromUrl(catalog = null) {
     const p = routeParams();
+    const viewParam = p.get('view');
+    const tab = ['highlights', 'rankings', 'team'].includes(viewParam) ? viewParam : 'matches';
+    const team = tab === 'team' ? (p.get('team') || '') : '';
+    const period = p.get('period') === 'weekend' ? 'weekend' : '7d';
+    const sort = p.get('sort') || '';
     const linkedMatch = catalog?.byId.get(p.get('match'));
     const requested = p.get('league');
     const league = Object.hasOwn(leagues, requested) || requested === 'all' ? requested :
       (linkedMatch?.league ?? 'all');
     const roundChoice = p.get('round');
-    const explicitAll = roundChoice === 'all';
-    const explicitRound = !explicitAll && roundChoice != null
+    const explicitAll = tab === 'matches' && roundChoice === 'all';
+    const explicitRound = tab === 'matches' && !explicitAll && roundChoice != null
       ? (catalog?.roundsByLeague[league]?.find(r => String(r) === roundChoice) ?? null)
       : null;
-    const rawDate = isValidDate(p.get('date')) ? p.get('date') : '';
-    const future = roundChoice === 'next' || roundChoice === 'following' || p.get('view') === 'future' ||
-      (rawDate && rawDate > window.Rate90.upcoming.day({ kickoff: Date.now() }));
-    const date = !explicitAll && explicitRound == null && roundChoice !== 'next' && roundChoice !== 'following' ? rawDate : '';
+    const rawDate = tab === 'matches' && isValidDate(p.get('date')) ? p.get('date') : '';
+    const future = tab === 'matches' && (roundChoice === 'next' || roundChoice === 'following' || viewParam === 'future' ||
+      (rawDate && rawDate > window.Rate90.upcoming.day({ kickoff: Date.now() })));
+    const date = tab === 'matches' && !explicitAll && explicitRound == null && roundChoice !== 'next' && roundChoice !== 'following' ? rawDate : '';
     let round = explicitRound;
-    if (!future && !explicitAll && !date && round == null) {
+    if (tab === 'matches' && !future && !explicitAll && !date && round == null) {
       if (!requested && linkedMatch) round = linkedMatch.round;
       else if (league !== 'all') round = latestPlayedRound(catalog, league);
     }
     return {
+      tab,
+      team,
+      period,
+      sort,
       league,
       round,
       allRounds: !future && !date && explicitAll,
@@ -112,14 +124,31 @@
     if (tag) tag.textContent = t('brandTag');
     const rail = $('league-rail');
     if (rail) rail.setAttribute('aria-label', t('leagueFilterAria'));
+    const promo = $('promo-rail');
+    if (promo) {
+      promo.setAttribute('aria-label', t('promoAria'));
+      promo.innerHTML = promoRail();
+    }
     const footerNav = document.querySelector('.footer-links');
     if (footerNav) footerNav.setAttribute('aria-label', t('footerAria'));
     const aboutBtn = document.querySelector('.footer-links [data-act="about"]');
     if (aboutBtn) aboutBtn.textContent = t('about');
     const methodBtn = document.querySelector('.footer-links [data-act="method"]');
     if (methodBtn) methodBtn.textContent = t('method');
-    const guideLink = $('replay-guide-link');
-    if (guideLink) guideLink.textContent = t('replayGuide');
+    const topNav = $('top-nav');
+    if (topNav) {
+      topNav.setAttribute('aria-label', t('mainNavAria'));
+      const activeTab = state.route.tab === 'team' ? 'rankings' : state.route.tab;
+      const labels = { matches: t('navMatches'), highlights: t('navHighlights'), rankings: t('navRankings') };
+      for (const item of topNav.querySelectorAll('.top-nav-item')) {
+        const val = item.dataset.val;
+        if (labels[val]) item.textContent = labels[val];
+        const isActive = val === activeTab;
+        item.classList.toggle('active', isActive);
+        if (isActive) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
+      }
+    }
   }
 
   applyTheme();
@@ -179,7 +208,23 @@
     if (!state.catalog) return;
     syncShellCopy();
     renderTopBar();
-    syncLeagueRail(state.route.league);
+    syncLeagueRail(state.route.tab === 'team' ? '' : state.route.league);
+    if (state.route.tab === 'highlights') {
+      document.title = t('highlightsTitle') + ' · Rate90';
+      $('view').innerHTML = highlightsView(state);
+      return;
+    }
+    if (state.route.tab === 'rankings') {
+      document.title = t('rankingsTitle') + ' · Rate90';
+      $('view').innerHTML = rankingsView(state);
+      return;
+    }
+    if (state.route.tab === 'team') {
+      const tm = state.route.team ? state.catalog.team(state.route.team) : null;
+      document.title = (tm ? teamLabel(tm) : t('rankingsTitle')) + ' · Rate90';
+      $('view').innerHTML = teamView(state);
+      return;
+    }
     document.title = leagueShort(state.route.league) + ' · Rate90';
     if (state.route.future && !state.catalog.prematch && !state.previewLoading && !state.previewError) {
       state.previewLoading=true;
@@ -191,17 +236,39 @@
 
   function navigate(changes) {
     const p = new URLSearchParams();
+    const routeLang = routeParams().get('lang');
+    if (routeLang === 'en' || routeLang === 'zh') p.set('lang', routeLang);
+    const tab = changes.tab ?? state.route.tab ?? 'matches';
     const league = changes.league ?? state.route.league;
-    p.set('league', league);
-    const date = changes.date ?? '';
-    const future = Boolean(changes.future);
-    const allRounds = Boolean(changes.allRounds);
-    const round = changes.round;
-    if (future && !date) p.set('round', (changes.horizon ?? state.route.horizon) === 2 ? 'following' : 'next');
-    else if (future && date) p.set('view', 'future');
-    else if (allRounds) p.set('round', 'all');
-    else if (state.catalog.roundsByLeague[league].includes(round)) p.set('round', String(round));
-    if (date) p.set('date', date);
+    if (tab === 'highlights') {
+      p.set('view', 'highlights');
+      if (league && league !== 'all') p.set('league', league);
+      const period = changes.period ?? state.route.period;
+      if (period === 'weekend') p.set('period', 'weekend');
+    } else if (tab === 'rankings') {
+      p.set('view', 'rankings');
+      if (league && league !== 'all') p.set('league', league);
+      const sort = changes.sort ?? (state.route.tab === 'rankings' ? state.route.sort : '');
+      if (sort === 'avg') p.set('sort', 'avg');
+    } else if (tab === 'team') {
+      p.set('view', 'team');
+      const team = changes.team ?? state.route.team;
+      if (team) p.set('team', team);
+      if (league && league !== 'all') p.set('league', league);
+      const sort = changes.sort ?? (state.route.tab === 'team' ? state.route.sort : '');
+      if (sort === 'date') p.set('sort', 'date');
+    } else {
+      p.set('league', league);
+      const date = changes.date ?? '';
+      const future = Boolean(changes.future);
+      const allRounds = Boolean(changes.allRounds);
+      const round = changes.round;
+      if (future && !date) p.set('round', (changes.horizon ?? state.route.horizon) === 2 ? 'following' : 'next');
+      else if (future && date) p.set('view', 'future');
+      else if (allRounds) p.set('round', 'all');
+      else if (state.catalog.roundsByLeague[league].includes(round)) p.set('round', String(round));
+      if (date) p.set('date', date);
+    }
     history.pushState(null, '', routeUrl(p));
     state.route = routeFromUrl(state.catalog);
     dismissModal();
@@ -225,10 +292,12 @@
   function removeMatchFromUrl() {
     const p = routeParams();
     p.delete('match');
-    p.set('league', state.route.league);
-    if (state.route.future && !state.route.date) p.set('round', state.route.horizon === 2 ? 'following' : 'next');
-    else if (state.route.allRounds) p.set('round', 'all');
-    else if (state.route.round != null) p.set('round', String(state.route.round));
+    if (state.route.tab === 'matches') {
+      p.set('league', state.route.league);
+      if (state.route.future && !state.route.date) p.set('round', state.route.horizon === 2 ? 'following' : 'next');
+      else if (state.route.allRounds) p.set('round', 'all');
+      else if (state.route.round != null) p.set('round', String(state.route.round));
+    }
     history.replaceState(null, '', routeUrl(p));
     state.route = routeFromUrl(state.catalog);
   }
@@ -248,10 +317,12 @@
     const m = state.catalog.byId.get(id);
     if (!m) return;
     const p = routeParams();
-    p.set('league', state.route.league);
-    if (state.route.future && !state.route.date) p.set('round', state.route.horizon === 2 ? 'following' : 'next');
-    else if (state.route.allRounds) p.set('round', 'all');
-    else if (state.route.round != null) p.set('round', String(state.route.round));
+    if (state.route.tab === 'matches') {
+      p.set('league', state.route.league);
+      if (state.route.future && !state.route.date) p.set('round', state.route.horizon === 2 ? 'following' : 'next');
+      else if (state.route.allRounds) p.set('round', 'all');
+      else if (state.route.round != null) p.set('round', String(state.route.round));
+    }
     p.set('match', m.id);
     history.pushState({ rate90Detail: detailSession }, '', routeUrl(p));
     state.route = routeFromUrl(state.catalog);
@@ -306,9 +377,16 @@
 
   function restoreRoute(force = false) {
     if (!state.catalog) return;
+    const nextLang = i18n?.readLang();
+    const langChanged = nextLang && nextLang !== state.lang;
+    if (langChanged) {
+      state.lang = nextLang;
+      i18n.setLang(nextLang,{persist:false});
+      railMounted = false;
+    }
     const previous = state.route;
     state.route = routeFromUrl(state.catalog);
-    const listChanged = force || ['league', 'round', 'allRounds', 'date', 'future', 'horizon'].some(key => previous[key] !== state.route[key]);
+    const listChanged = force || langChanged || ['tab', 'team', 'period', 'sort', 'league', 'round', 'allRounds', 'date', 'future', 'horizon'].some(key => previous[key] !== state.route[key]);
     if (listChanged) render();
     const selected = state.catalog.byId.get(state.route.match);
     if (selected) openModal('details', selected.id);
@@ -326,8 +404,36 @@
     }
 
     if (type === 'method') {
+      const dims = Array.isArray(t('methodDims')) ? t('methodDims') : [];
+      const dimRows = dims.map(([name, weight, desc]) =>
+        '<li class="method-dim">' +
+          '<div class="method-dim-head"><b>' + e(name) + '</b><span>' + e(weight) + '</span></div>' +
+          '<div class="method-dim-bar" aria-hidden="true"><i style="width:' + e(weight) + '"></i></div>' +
+          '<small>' + e(desc) + '</small>' +
+        '</li>'
+      ).join('');
       showDialog(dialogHead(t('method')) +
-        '<div class="about-copy"><p>' + e(t('methodBody')) + '</p></div>');
+        '<div class="dialog-scroll method-sheet">' +
+          '<p class="method-lead">' + e(t('methodBody')) + '</p>' +
+          '<p class="method-example">' + e(t('methodExample')) + '</p>' +
+          '<h3 class="method-sub">' + e(t('methodTiersTitle')) + '</h3>' +
+          '<div class="method-tiers">' +
+            '<div class="method-tier">' +
+              '<span class="score-block tier-great" aria-hidden="true">8.0+</span>' +
+              '<div><b>' + e(t('methodTierInferno')) + '</b><small>' + e(t('methodTierInfernoDesc')) + '</small></div>' +
+            '</div>' +
+            '<div class="method-tier">' +
+              '<span class="score-block tier-good" aria-hidden="true">4.5+</span>' +
+              '<div><b>' + e(t('methodTierMid')) + '</b><small>' + e(t('methodTierMidDesc')) + '</small></div>' +
+            '</div>' +
+            '<div class="method-tier">' +
+              '<span class="score-block tier-low" aria-hidden="true">&lt;4.5</span>' +
+              '<div><b>' + e(t('methodTierLow')) + '</b><small>' + e(t('methodTierLowDesc')) + '</small></div>' +
+            '</div>' +
+          '</div>' +
+          '<h3 class="method-sub">' + e(t('methodDimsTitle')) + '</h3>' +
+          '<ul class="method-dims">' + dimRows + '</ul>' +
+        '</div>');
       return;
     }
 
@@ -339,10 +445,22 @@
       const awayName = teamLabel(m.away);
       const meta = [leagueShort(m.league), roundName(m.league, m.round), cnDate(m.date), m.time].filter(Boolean);
       const rated = Number.isFinite(m.rating);
+      const verdict = matchVerdict(m);
       const heroTags = detailHeroTags(m);
       const facts = m.hasDetails && !state.details.has(m.id)
         ? '<p class="match-note" role="status">' + e(t('loadingDetails')) + '</p>'
         : window.Rate90.renderMatchFacts(m, state.details.get(m.id), detailTab);
+
+      const radarHtml = rated ? radarSvg(m, { w: 264, h: 168, r: 52, compact: false }) : '';
+      const radarCard = radarHtml
+        ? '<section class="detail-radar-card">' +
+            '<div class="detail-radar-head">' +
+              '<span class="detail-radar-title">' + e(t('radarTitle')) + '</span>' +
+              '<span class="detail-radar-badge">' + e(t('radarBadge')) + '</span>' +
+            '</div>' +
+            '<div class="detail-radar-body">' + radarHtml + '</div>' +
+          '</section>'
+        : '';
 
       const tierCls = ratingTier(m.rating).cls;
       showDialog(
@@ -352,13 +470,17 @@
             '<h2 id="dialog-title" class="sr">' + e(t('matchVs', { home: homeName, away: awayName })) + '</h2>' +
             '<div class="duel-stage">' +
               '<div class="duel-club">' + crest(m.home, 'lg') + '<b>' + e(homeName) + '</b></div>' +
-              '<div class="detail-plaque ' + tierCls + '" aria-label="' + e(rated ? t('ratingAria', { score: m.rating.toFixed(1) }) : t('noRating')) + '">' +
-                '<div class="plaque-num">' + (rated ? m.rating.toFixed(1) + '<small>/10</small>' : '—') + '</div></div>' +
+              '<div class="detail-plaque-wrap">' +
+                '<div class="detail-plaque ' + tierCls + '" aria-label="' + e(rated ? t('ratingAria', { score: m.rating.toFixed(1) }) : t('noRating')) + '">' +
+                  '<div class="plaque-num">' + (rated ? m.rating.toFixed(1) + '<small>/10</small>' : '—') + '</div></div>' +
+                (verdict ? '<span class="plaque-verdict ' + verdict.cls + '">' + e(verdict.label) + '</span>' : '') +
+              '</div>' +
               '<div class="duel-club">' + crest(m.away, 'lg') + '<b>' + e(awayName) + '</b></div>' +
             '</div>' +
             heroTags +
           '</div>' +
           '<div class="detail-content">' +
+            radarCard +
             '<div id="match-facts">' + facts + '</div>' +
           '</div>' +
         '</div>' +
@@ -379,6 +501,7 @@
     const url = new URL(location.href);
     url.search = '';
     url.hash = '';
+    url.searchParams.set('lang', state.lang);
     url.searchParams.set('league', m.league);
     url.searchParams.set('round', m.round);
     url.searchParams.set('match', m.id);
@@ -576,10 +699,40 @@
         break;
       case 'home':
         ev.preventDefault();
-        navigate({ league: 'all', round: null, allRounds: false, date: '', future: false });
+        navigate({ tab: 'matches', league: 'all', round: null, allRounds: false, date: '', future: false });
+        break;
+      case 'nav':
+        if (val === 'matches') {
+          navigate({ tab: 'matches', league: state.route.league, round: null, allRounds: false, date: '', future: false });
+        } else if (val === 'highlights') {
+          navigate({ tab: 'highlights', league: state.route.league, period: state.route.period });
+        } else if (val === 'rankings') {
+          navigate({ tab: 'rankings', league: state.route.league, sort: '' });
+        }
+        break;
+      case 'period':
+        navigate({ tab: 'highlights', league: state.route.league, period: val });
+        break;
+      case 'rankSort':
+        navigate({ tab: 'rankings', league: state.route.league, sort: val });
+        break;
+      case 'teamSort':
+        navigate({ tab: 'team', team: state.route.team, league: state.route.league, sort: val });
+        break;
+      case 'team':
+        navigate({ tab: 'team', team: val, league: state.route.league, sort: '' });
+        break;
+      case 'backRankings':
+        navigate({ tab: 'rankings', league: state.route.league, sort: '' });
         break;
       case 'league':
-        navigate({ league: val, round: null, allRounds: false, date: '', future: false });
+        if (state.route.tab === 'highlights' || state.route.tab === 'rankings') {
+          navigate({ tab: state.route.tab, league: val });
+        } else if (state.route.tab === 'team') {
+          navigate({ tab: 'rankings', league: val });
+        } else {
+          navigate({ tab: 'matches', league: val, round: null, allRounds: false, date: '', future: false });
+        }
         break;
       case 'retryPreview':
         state.previewError=false;
@@ -711,10 +864,10 @@
   window.addEventListener('storage', ev => {
     if (!state.catalog) return;
     if (ev.key === 'rate90.v2.lang') {
-      const next = readStore('lang', 'zh') === 'en' ? 'en' : 'zh';
+      const next = i18n?.readLang() ?? (readStore('lang', 'zh') === 'en' ? 'en' : 'zh');
       if (next !== state.lang) {
         state.lang = next;
-        if (i18n) i18n.setLang(next);
+        if (i18n) i18n.setLang(next,{persist:false});
         railMounted = false;
         render();
         if (modal) renderModal();
