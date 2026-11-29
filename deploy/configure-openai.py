@@ -94,7 +94,7 @@ url = "https://api.openai.com/v1"
 updates = {"RATE90_AI_KEY":key, "RATE90_AI_BASE_URL":url, "RATE90_OPENAI_SOCKET":socket_path}
 probe = diagnostics + """
 const cfg = aiSettings();
-if (cfg.url.href !== 'https://api.openai.com/v1/responses' || cfg.model !== 'gpt-6.2-sol') process.exit(2);
+if (cfg.url.href !== 'https://api.openai.com/v1/responses' || cfg.model !== 'gpt-6-luna') process.exit(2);
 try {
   await selectGames(cfg, {games:[], teams:{}}, async (url, options) => {
     const r = await request(url, options);
@@ -164,7 +164,7 @@ subprocess.run(["systemctl", "--user", "restart", unit], check=True)
 if args.skip_snapshot_wait:
     print("RATE90_OPENAI_OK  模型已验证，采集服务已重启。", flush=True)
     sys.exit(0)
-print("RATE90_OPENAI_OK  gpt-6.2-sol 已验证，采集服务已重启。正在等待赛前快照…", flush=True)
+print("RATE90_OPENAI_OK  gpt-6-luna 已验证，采集服务已重启。正在等待赛前快照…", flush=True)
 data = app / "public/ui/data"
 prefix = "document.currentScript.rate90Data = "
 def asset(stem):
@@ -178,7 +178,7 @@ for _ in range(90):
         if re.fullmatch(r"prematch-[a-f0-9]{20}", name):
             feed = asset(name)
             rows = [r for r in feed.get("picks", {}).values() if r.get("at",0) >= started]
-            if feed.get("model") == "gpt-6.2-sol" and rows:
+            if feed.get("model") == "gpt-6-luna" and rows:
                 matches = {p["id"] for r in rows for p in r["items"]}
                 print("RATE90_AI_SNAPSHOT_OK  新评估 %d 组，推荐 %d 场。" % (len(rows), len(matches)))
                 sys.exit(0)
