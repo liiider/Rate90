@@ -80,12 +80,12 @@ test('a mixed matchday has independent all-competition and single-competition po
   assert.deepEqual(scopes.get('date/2026-11-25'),[pl,cl]);
   assert.deepEqual(scopes.get('date/2026-11-25/cl'),[cl]);
 });
-test('Sol uses the Responses endpoint and rejects invented or repeated fixtures',async()=>{
+test('Luna uses the Responses endpoint and rejects invented or repeated fixtures',async()=>{
   const cfg=aiSettings({OPENAI_API_KEY:'test'}),ctx={games:[{id:'1'},{id:'2'}]};
   const f=picks=>async(url,options)=>{
     assert.equal(url.pathname,'/v1/responses');
     const body = JSON.parse(options.body);
-    assert.equal(body.model,'gpt-6.2-sol');
+    assert.equal(body.model,'gpt-6-luna');
     assert.equal(body.text.format.type,'json_object');
     assert.equal(body.input[0].role,'user');
     assert.match(body.input[0].content[0].text,/\bJSON\b/);
@@ -100,7 +100,7 @@ test('Sol uses the Responses endpoint and rejects invented or repeated fixtures'
   await assert.rejects(selectGames(cfg,ctx,f([p('1'),p('3')])));
   await assert.rejects(selectGames(cfg,ctx,f([{id:'1',reason:'缺少译文'}])));
 });
-test('collector publishes two complete rounds and caches distinct by-date and by-round Sol selections',async t=>{
+test('collector publishes two complete rounds and caches distinct by-date and by-round Luna selections',async t=>{
   const db=openQueue(':memory:');t.after(()=>db.close());
   const dir=await mkdtemp(join(tmpdir(),'r90-preview-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   await atomicAsset(dir,'collected-index',{fixtures:[],days:{}});
@@ -113,17 +113,18 @@ test('collector publishes two complete rounds and caches distinct by-date and by
   const fixtures=[event(2,2,now+2*day),event(3,3,now+23*day),
     {...event(4,2,now+2*day),away_team:'Unknown'}];
   const client={season:async l=>({id:l}),seasonFixtures:async l=>l===1?fixtures:[],standings:async()=>({standings:[]}),
-    event:async()=>({unavailable_players:{home:[{name:'X',status:'doubtful'}],away:[]}}),teamFixtures:async()=>[]};
+    event:async()=>({unavailable_players:{home:[{name:'X',status:injuryStatus}],away:[]}}),teamFixtures:async()=>[]};
   let called=0;
+  let injuryStatus='doubtful';
   const ask=async(settings,ctx)=>{
     called++; assert.doesNotMatch(JSON.stringify(ctx),/rating|odds|recommendation/i);
     assert.equal(ctx.teams['pl/A'].recent[0].for.shots,1);
     assert.equal(ctx.teams['pl/A'].pattern.samples,1);
     assert.ok(ctx.games.every(g=>g.away!=='Unknown'));
-    assert.equal(ctx.games[0].unavailable.players.home[0].status,'doubtful');
+    assert.equal(ctx.games[0].unavailable.players.home[0].status,injuryStatus);
     return [{id:ctx.games[0].id,reason:'双方的进攻机会值得关注',reasonEn:'Both teams create dangerous chances.'}];
   };
-  const options={dir,now,ai:{model:'gpt-6.2-sol'},ask,modelLimit:10};
+  const options={dir,now,ai:{model:'gpt-6-luna'},ask,modelLimit:10};
   const base={teams:[],fixtures:[]};
   const first=await refreshPrematch(db,base,client,options);
   assert.deepEqual([first.rounds,first.picks,called],[2,4,4]);
@@ -134,4 +135,19 @@ test('collector publishes two complete rounds and caches distinct by-date and by
   await refreshPrematch(db,base,client,{...options,now:now+30000});
   assert.equal(called,4);
   assert.equal((await readAsset(dir,'collected-index')).prematchFile,index.prematchFile);
+  // Simulate existing evaluations from the previous fingerprint format.
+  db.exec("UPDATE preview_predictions SET fingerprint='legacy-' || fingerprint");
+  injuryStatus='out';
+  await refreshPrematch(db,base,client,{...options,now:now+13*3600000});
+  assert.equal(called,4,'changes before the 24-hour window must reuse prior evaluations');
+  await refreshPrematch(db,base,client,{...options,now:now+26*3600000});
+  assert.equal(called,6,'only the imminent round and date scope are reviewed');
+  injuryStatus='doubtful';
+  await refreshPrematch(db,base,client,{...options,now:now+39*3600000});
+  assert.equal(called,6,'the final review is performed once even if data changes again');
+  await refreshPrematch(db,base,client,{...options,now:now+22*day});
+  assert.equal(called,6,'unchanged data at the 24-hour checkpoint needs no inference');
+  injuryStatus='out';
+  await refreshPrematch(db,base,client,{...options,now:now+22*day+13*3600000});
+  assert.equal(called,6,'an unchanged final review is also persisted');
 });
