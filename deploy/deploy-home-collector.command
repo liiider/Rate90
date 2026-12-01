@@ -2,8 +2,10 @@
 set -euo pipefail
 umask 077
 root=$(cd "$(dirname "$0")/.." && pwd -P)
+host=${RATE90_SSH_TARGET:-${1:-}}
+if [[ -z "$host" ]]; then read -r -p 'Linux SSH 地址 (user@host): ' host; fi
+[[ "$host" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ ]] || { echo 'SSH 地址无效'; exit 2; }
 tmp=$(mktemp -d /tmp/rate90-deploy.XXXXXXXX)
-host=lider@100.106.182.10
 opts=(-o StrictHostKeyChecking=yes -o ConnectTimeout=18 -o ServerAliveInterval=30 -o ControlMaster=auto -o ControlPersist=300 -o "ControlPath=$tmp/ssh")
 stage=
 cleanup() {
