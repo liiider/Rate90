@@ -161,12 +161,15 @@ class Publisher:
 
     def online(self, digest, seo_files):
         return self.online_checks(digest, git_blob(seo_files['public/sitemap.xml']),
-                                  page_revision(seo_files['public/en/index.html']))
+                                  page_revision(seo_files['public/en/index.html']),
+                                  page_revision(seo_files['public/en/today/index.html']))
 
-    def online_checks(self, digest, sitemap, page):
+    def online_checks(self, digest, sitemap, page, today=None):
         base = self.site.rsplit('/ui/data/', 1)[0]
         checks = [(self.site, digest, git_blob), (base + '/sitemap.xml', sitemap, git_blob),
                   (base + '/en/', page, page_revision)]
+        if today:
+            checks.append((base + '/en/today/', today, page_revision))
         for url, expected, identity in checks:
             if not expected:
                 return False
@@ -187,7 +190,7 @@ class Publisher:
             return
         if time.time() < last.get('checkAfter', 0):
             return
-        if self.online_checks(last['pending'], last['sitemap'], last['page']):
+        if self.online_checks(last['pending'], last['sitemap'], last['page'], last.get('today')):
             self.record({'live': last['pending'], 'seo': last['seo']})
             print('RATE90_LIVE', last['pending'][:12], flush=True)
         else:
@@ -197,6 +200,7 @@ class Publisher:
         data = (self.data / INDEX).read_bytes()
         digest = git_blob(data)
         index = parse_index(data)
+        today_as_of = datetime.fromisoformat(index['updatedAt'].replace('Z', '+00:00')).astimezone(timezone.utc)
         head = self.head()
         entries = self.git('ls-tree', '-r', head, '--', ASSET, 'public/en/', 'public/sitemap.xml', 'public/robots.txt').splitlines()
         existing = {}
@@ -214,7 +218,19 @@ class Publisher:
                 raise ValueError('服务器快照未追上正式站的版本、赛程或采集时间，等待下一次采集')
             if self.same_business_snapshot(index, previous, existing):
                 index, digest = previous, remote_digest
-        seo_files = generate_pages(index, read_asset(self.data / 'teams.js'))
+        prematch = {}
+        if 'prematchFile' in index:
+            name = index['prematchFile'] + '.js'
+            if not re.fullmatch(r'prematch-[0-9a-f]{20}\.js', name):
+                raise ValueError('无效的赛前快照文件名')
+            remote_sha = existing.get(ASSET + name)
+            content = (self.git('cat-file', 'blob', remote_sha) if digest == remote_digest and remote_sha
+                       else (self.data / name).read_bytes())
+            if (not content.startswith(PREFIX) or not content.endswith(b';\n') or
+                    hashlib.sha256(content[len(PREFIX):-2]).hexdigest()[:20] != name[9:-3]):
+                raise ValueError('赛前快照校验失败')
+            prematch = parse_asset(content)
+        seo_files = generate_pages(index, read_asset(self.data / 'teams.js'), prematch, today_as_of=today_as_of)
         seo = hashlib.sha256(''.join(path + git_blob(contents) for path, contents in sorted(seo_files.items())).encode()).hexdigest()
         last = json.loads(self.receipt.read_text()) if self.receipt.exists() else {}
         changes = []
@@ -261,7 +277,8 @@ class Publisher:
             self.git('push', '--quiet', self.remote, commit + ':refs/heads/main')
             print('RATE90_PUSHED', commit[:12], flush=True)
             self.record({'pending': digest, 'seo': seo, 'sitemap': git_blob(seo_files['public/sitemap.xml']),
-                         'page': page_revision(seo_files['public/en/index.html'])})
+                         'page': page_revision(seo_files['public/en/index.html']),
+                         'today': page_revision(seo_files['public/en/today/index.html'])})
             return True
         if last.get('live') == digest and last.get('seo') == seo:
             return True
@@ -270,7 +287,8 @@ class Publisher:
             print('RATE90_LIVE', digest[:12], flush=True)
         else:
             self.record({'pending': digest, 'seo': seo, 'sitemap': git_blob(seo_files['public/sitemap.xml']),
-                         'page': page_revision(seo_files['public/en/index.html'])})
+                         'page': page_revision(seo_files['public/en/index.html']),
+                         'today': page_revision(seo_files['public/en/today/index.html'])})
         # A pending deployment must never trigger an empty Git commit.
         return True
 

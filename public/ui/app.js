@@ -130,6 +130,11 @@
     }
     const footerNav = document.querySelector('.footer-links');
     if (footerNav) footerNav.setAttribute('aria-label', t('footerAria'));
+    const englishGuide = $('english-guide');
+    if (englishGuide) {
+      englishGuide.textContent = state.lang === 'en' ? 'Replay Guide' : '英文回看指南';
+      englishGuide.href = localFile ? './en/index.html' : './en/';
+    }
     const aboutBtn = document.querySelector('.footer-links [data-act="about"]');
     if (aboutBtn) aboutBtn.textContent = t('about');
     const methodBtn = document.querySelector('.footer-links [data-act="method"]');
@@ -391,7 +396,9 @@
       if (motion) animateSwap(viewEl, motion);
       return;
     }
-    document.title = leagueShort(state.route.league) + ' · Rate90';
+    document.title = state.route.league === 'all'
+      ? (state.lang === 'en' ? 'Best Football Matches to Watch · Spoiler-Free Ratings | Rate90' : '足球比赛回看推荐 · 无剧透观赏评分 | Rate90')
+      : (state.lang === 'en' ? leagueShort(state.route.league) + ' Match Replays | Rate90' : leagueShort(state.route.league) + '比赛回看推荐 | Rate90');
     if (state.route.future && !state.catalog.prematch && !state.previewLoading && !state.previewError) {
       state.previewLoading=true;
       window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data=>{state.catalog.prematch=data;})

@@ -308,6 +308,75 @@ def match_cards(page, rows, teams, limit=20, show_league=True):
     return '<section class="round-group is-merged-group"><div class="card-stack">' + ''.join(cards) + '</div></section>'
 
 
+def today_fixtures(index, prematch, now):
+    """Use the published fixture status and available prematch recommendations."""
+    scheduled = {}
+    by_id = {str(f['id']): f for f in index.get('fixtures', []) if f.get('id')}
+    for key, f in by_id.items():
+        at = kickoff(f)
+        if (f.get('status') == 'notstarted' and not f.get('replacedBy') and
+                f.get('league') in LEAGUES and at and at > now and f.get('home') and f.get('away')):
+            scheduled[key] = {**f, 'id': key, 'at': at, 'timeKnown': bool(f.get('time'))}
+    feed_games = {}
+    for game in [g for rnd in prematch.get('rounds', []) for g in rnd.get('games', [])] + prematch.get('extra', []):
+        key = str(game['id'])
+        f = by_id.get(key)
+        at = datetime.fromtimestamp(game['kickoff'] / 1000, timezone.utc)
+        if game.get('league') not in LEAGUES or at <= now or (f and
+                (f.get('status') != 'notstarted' or f.get('replacedBy'))):
+            continue
+        row = {**game, 'id': key, 'at': at, 'home': str(game['home']['id']), 'away': str(game['away']['id'])}
+        feed_games[key] = row
+        scheduled[key] = row
+    scoped = defaultdict(set)
+    for key, g in feed_games.items():
+        day = g['at'].astimezone(CHINA).date().isoformat()
+        scoped[f'date/{day}'].add(key)
+    reasons = {}
+    for scope, keys in scoped.items():
+        record = prematch.get('picks', {}).get(scope, {})
+        ids = record.get('ids', [])
+        if len(ids) != len(keys) or set(ids) != keys:
+            continue
+        for item in record.get('items', []):
+            if item.get('id') in keys and isinstance(item.get('reasonEn'), str) and item['reasonEn'].strip():
+                reasons[item['id']] = item['reasonEn'].strip()
+    return sorted(
+        (dict(g, reason=reasons.get(key, '')) for key, g in scheduled.items() if g['at'].date() == now.date()),
+        key=lambda g: (not bool(g['reason']), g['at'], g['id']),
+    )
+
+
+def today_cards(page, games, teams):
+    if not games:
+        return '<p class="state-card">No upcoming matches in the published schedule for this UTC date.</p>'
+    cards = []
+    for g in games:
+        home, away = g['home'], g['away']
+        when = g['at'].strftime('%H:%M UTC') if g.get('timeKnown') else 'Time TBD'
+        reason = g['reason']
+        badge = '<span class="ai-plaque is-secondary"><b>Recommended</b><small>✦ AI</small></span>' if reason else '<span class="preview-upcoming-tag">Upcoming</span>'
+        rationale = f'<p class="preview-reason"><span class="preview-reason-tag">✦ AI</span><span class="pick-reason">{escape(reason)}</span></p>' if reason else ''
+        cards.append(
+            f'<article class="preview-row{" pick-card is-pick-secondary" if reason else ""}"><div class="preview-main">'
+            f'<div class="preview-time">{league_icon(page, g["league"], "card-ic")}<time class="time-val">{escape(when)}</time></div>'
+            f'<span class="side home"><span class="team-name">{escape(display_name(home, teams))}</span>{crest_html(page, teams.get(home, {}))}</span>'
+            '<span class="vs">vs</span>'
+            f'<span class="side away">{crest_html(page, teams.get(away, {}))}<span class="team-name">{escape(display_name(away, teams))}</span></span>'
+            f'<div class="preview-status">{badge}</div></div>{rationale}</article>'
+        )
+    return '<section class="round-group preview-group"><div class="preview-list card-stack">' + ''.join(cards) + '</div></section>'
+
+
+def guide_periods(page):
+    links = []
+    for path, label in (('/en/', 'Last 7 Days'), ('/en/weekend/', 'Latest Weekend'), ('/en/today/', 'Today')):
+        active = ' active' if page == path else ''
+        current = ' aria-current="page"' if page == path else ''
+        links.append(f'<a class="seg-btn{active}" href="{escape(relative(page, path), quote=True)}"{current}>{label}</a>')
+    return '<div class="dock-controls"><div class="seg-control" role="group">' + ''.join(links) + '</div></div>'
+
+
 def league_rail_html(page, active_league='all'):
     items = [
         f'<a class="rail-item{" active" if active_league == "all" else ""}" href="{escape(relative(page, "/en/"), quote=True)}" title="All Competitions">'
@@ -372,6 +441,7 @@ def page_html(page, title, description, body, *, active_tab='highlights', active
     matches_href = app_url(page, {'lang': 'en'})
     highlights_href = escape(relative(page, '/en/'), quote=True)
     weekend_href = escape(relative(page, '/en/weekend/'), quote=True)
+    today_href = escape(relative(page, '/en/today/'), quote=True)
     rankings_href = escape(relative(page, '/en/rankings/'), quote=True)
     zh_href = app_url(page, {'lang': 'zh', **(zh_params or {})})
 
@@ -453,6 +523,7 @@ def page_html(page, title, description, body, *, active_tab='highlights', active
     <nav class="footer-links" aria-label="Footer">
       <a class="text-btn" href="{matches_href}">Match Browser</a>
       <a class="text-btn" href="{weekend_href}">Latest Weekend</a>
+      <a class="text-btn" href="{today_href}">Today's Matches</a>
       <a class="text-btn" href="{rankings_href}">Team Rankings</a>
     </nav>
   </footer>
@@ -466,8 +537,9 @@ def page_html(page, title, description, body, *, active_tab='highlights', active
     return markup.replace('</head>', f'  <meta name="rate90-content" content="{revision}">\n</head>', 1)
 
 
-def generate_pages(index, team_rows):
+def generate_pages(index, team_rows, prematch=None, *, today_as_of=None):
     as_of, season, matches = rated_season(index)
+    today_as_of = today_as_of or as_of
     updated = as_of.strftime('%d %b %Y')
     teams = {str(t['id']): t for t in team_rows if 'id' in t}
     by_league, by_team = defaultdict(list), defaultdict(list)
@@ -492,19 +564,16 @@ def generate_pages(index, team_rows):
     hub_dock = (
         '<div class="filter-dock round-dock">'
         '<div class="dock-title"><div class="dock-heading">'
-        '<h1>Top Replays<span class="dock-sep" aria-hidden="true">·</span><span class="dock-round">Last 7 Days</span></h1>'
-        f'<span class="dock-span">{escape(season)} season · Updated {escape(updated)}</span>'
+        '<h1>Best Football Matches to Watch</h1>'
+        f'<span class="dock-span">Last 7 days · {escape(season)} season · Updated {escape(updated)}</span>'
         '</div></div>'
-        '<div class="dock-controls"><div class="seg-control" role="group">'
-        f'<a class="seg-btn active" href="{escape(relative(hub, "/en/"), quote=True)}" aria-current="page">Last 7 Days</a>'
-        f'<a class="seg-btn" href="{escape(relative(hub, "/en/weekend/"), quote=True)}">Latest Weekend</a>'
-        '</div></div></div>'
+        + guide_periods(hub) + '</div>'
     )
     add(
         hub,
-        'Best football matches to watch without spoilers',
-        'Choose a football replay by its watchability rating and match style. Explore the Champions League and Europe’s top five leagues.',
-        hub_dock + match_cards(hub, recent, teams, 16, show_league=True),
+        'Best Football Matches to Watch – Spoiler-Free Ratings',
+        'Discover the best football matches to watch with spoiler-free match ratings and replay recommendations from the Champions League and Europe’s top five leagues.',
+        hub_dock + '<p class="rank-note">Spoiler-free football match ratings help you choose a full 90-minute replay or highlights by how entertaining the match was.</p>' + match_cards(hub, recent, teams, 16, show_league=True),
         active_tab='highlights',
         active_league='all',
         zh_params={'view': 'highlights'},
@@ -516,22 +585,42 @@ def generate_pages(index, team_rows):
     w_dock = (
         '<div class="filter-dock round-dock">'
         '<div class="dock-title"><div class="dock-heading">'
-        '<h1>Top Replays<span class="dock-sep" aria-hidden="true">·</span><span class="dock-round">Latest Weekend</span></h1>'
+        '<h1>Weekend Football Replay Recommendations</h1>'
         f'<span class="dock-span">{escape(w_span)} · Updated {escape(updated)}</span>'
         '</div></div>'
-        '<div class="dock-controls"><div class="seg-control" role="group">'
-        f'<a class="seg-btn" href="{escape(relative(w, "/en/"), quote=True)}">Last 7 Days</a>'
-        f'<a class="seg-btn active" href="{escape(relative(w, "/en/weekend/"), quote=True)}" aria-current="page">Latest Weekend</a>'
-        '</div></div></div>'
+        + guide_periods(w) + '</div>'
     )
     add(
         w,
-        'Best football matches from the latest weekend',
-        'Spoiler-free replay recommendations across six competitions, ranked by match watchability.',
+        'Weekend Football Replay Recommendations – Best Matches',
+        'Find the best football matches from the latest weekend. Spoiler-free replay recommendations across six competitions, ranked by match watchability.',
         w_dock + match_cards(w, weekend, teams, 20, show_league=True),
         active_tab='highlights',
         active_league='all',
         zh_params={'view': 'highlights', 'period': 'weekend'},
+    )
+
+    today = '/en/today/'
+    today_day = today_as_of.date()
+    today_games = today_fixtures(index, prematch or {}, today_as_of)
+    today_replays = [m for m in matches if m['at'].date() == today_day]
+    replay_rows = today_replays or recent
+    replay_title = "Today's Rated Replays" if today_replays else 'Best Recent Replays'
+    today_dock = (
+        '<div class="filter-dock round-dock"><div class="dock-title"><div class="dock-heading">'
+        '<h1>Which Football Matches to Watch Today?</h1>'
+        f'<span class="dock-span">{today_day:%d %b %Y} (UTC) · Published schedule</span>'
+        '</div></div>' + guide_periods(today) + '</div>'
+    )
+    add(
+        today,
+        'Which Football Matches to Watch Today?',
+        'Find today’s football matches to watch, upcoming fixtures and available prematch recommendations, plus spoiler-free ratings for recent replays.',
+        today_dock + '<header class="round-heading"><h2>Upcoming Matches</h2></header>'
+        + today_cards(today, today_games, teams)
+        + f'<header class="round-heading"><h2>{replay_title}</h2></header>'
+        + match_cards(today, replay_rows, teams, 12, show_league=True),
+        zh_params={'view': 'future', 'date': today_as_of.astimezone(CHINA).date().isoformat()},
     )
 
     # 3. League Guide Pages (/en/leagues/<slug>/)
@@ -547,8 +636,8 @@ def generate_pages(index, team_rows):
         dock = (
             '<div class="filter-dock round-dock">'
             f'<div class="dock-title">{league_icon(path, code, "dock-ic")}<div class="dock-heading">'
-            f'<h1>{escape(name)}<span class="dock-sep" aria-hidden="true">·</span><span class="dock-round">{escape(season)} Top Replays</span></h1>'
-            f'<span class="dock-span">{len(rows)} rated matches · Updated {escape(updated)}</span>'
+            f'<h1>Best {escape(name)} Matches to Watch</h1>'
+            f'<span class="dock-span">{escape(season)} season · {len(rows)} rated matches · Updated {escape(updated)}</span>'
             '</div></div>'
             '<div class="dock-controls">'
             f'<a class="seg-btn active" href="{app_url(path, {"lang": "en", "league": code})}">Browse Rounds →</a>'
@@ -561,7 +650,7 @@ def generate_pages(index, team_rows):
         add(
             path,
             f'Best {name} matches to watch in {season}',
-            f'Find the most watchable {name} replays this season, with match ratings and spoiler-free style tags.',
+            f'Explore {name} match recommendations for the {season} season, ranked by spoiler-free match ratings. Choose full-match replays or highlights.',
             dock + match_cards(path, rows, teams, 20, show_league=False) + teams_block,
             active_tab='highlights',
             active_league=code,
@@ -578,7 +667,7 @@ def generate_pages(index, team_rows):
         hero = (
             '<div class="team-hero-card">'
             f'<div class="team-hero-id">{crest_html(path, team_obj, "lg")}'
-            f'<div class="team-hero-meta"><h1>{escape(name)}</h1>'
+            f'<div class="team-hero-meta"><h1>Best {escape(name)} Matches to Watch</h1>'
             f'<p class="team-hero-sub">{escape(season)} season spoiler-free replay archive · Updated {escape(updated)}</p></div></div>'
             '<div class="team-kpi-strip">'
             f'<div class="team-kpi"><strong>{len(rows)}</strong><span>Rated</span></div>'
@@ -589,7 +678,7 @@ def generate_pages(index, team_rows):
         add(
             path,
             f'Best {name} matches to watch in {season}',
-            f'Explore {name}’s highest-rated football replays with no final scores or results revealed.',
+            f'Find {name}’s best football matches to watch in {season}, ranked by spoiler-free watchability ratings and match style.',
             back_btn + hero + match_cards(path, rows, teams, 30, show_league=True),
             active_tab='rankings',
             active_league='',
@@ -669,7 +758,10 @@ def main():
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
     data = args.root / 'public/ui/data'
-    files = generate_pages(read_asset(data / 'collected-index.js'), read_asset(data / 'teams.js'))
+    index = read_asset(data / 'collected-index.js')
+    prematch_path = data / (index['prematchFile'] + '.js') if index.get('prematchFile') else None
+    prematch = read_asset(prematch_path) if prematch_path else {}
+    files = generate_pages(index, read_asset(data / 'teams.js'), prematch)
     for path, contents in files.items():
         file = args.root / path
         file.parent.mkdir(parents=True, exist_ok=True)
