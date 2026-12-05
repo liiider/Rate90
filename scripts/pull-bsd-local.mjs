@@ -4,7 +4,7 @@ import {dirname} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
-import {createBsdClient, LEAGUES} from '../server/bsd.mjs';
+import {archivedEventPath, createBsdClient, fullEventSource, LEAGUES} from '../server/bsd.mjs';
 import {DAY, nextRounds, scheduleGame} from '../server/prematch.mjs';
 
 const database = process.env.RATE90_BSD_ARCHIVE || fileURLToPath(new URL('../data/collector/bsd-raw.sqlite',import.meta.url));
@@ -44,31 +44,35 @@ async function seed() {
     let manifest;
     try { manifest = JSON.parse(await readFile(new URL('manifest.json',dir),'utf8')); }
     catch (e) { if (e.code==='ENOENT') continue; throw e; }
-    if (manifest.source!=='BSD /api/events/{id}/?full=true') continue;
+    if (![fullEventSource,'BSD /api/events/{id}/?full=true'].includes(manifest.source)) continue;
     for (const m of manifest.matches) {
       const at = Date.parse(m.fetchedAt);
       if (!Number.isSafeInteger(m.eventId) || m.file!=='events/'+m.eventId+'.json' || !Number.isFinite(at)) continue;
       const raw = await readFile(new URL(m.file,dir),'utf8');
-      if (JSON.parse(raw).id!==m.eventId) throw Error('归档比赛 ID 不符 '+m.eventId);
-      save('/api/events/'+m.eventId+'/?full=true',at,raw);
+      const event = JSON.parse(raw);
+      if (event.id!==m.eventId) throw Error('归档比赛 ID 不符 '+m.eventId);
+      const path = event.league_id != null ? archivedEventPath(m.eventId) : '/api/events/'+m.eventId+'/?full=true';
+      save(path,at,raw);
     }
   }
 }
 
-const finishedIds = new Set();
+const finishedKickoffs = new Map();
 const historical = new Map();
 async function archivedFetch(url,init) {
   if (url.origin!==origin) throw Error('无效的 BSD 来源');
   const path = url.pathname+url.search;
   const hit = latest.get(path);
-  const id = url.pathname.match(/^\/api\/(?:v2\/)?events\/(\d+)\//)?.[1];
+  const id = url.pathname.match(/^\/api\/v2\/events\/(\d+)\//)?.[1];
   // Reread changing prematch facts; old finished matches can be reused across interrupted backfills.
   const kickoff = historical.get(Number(id));
   const settled = incremental && hit && kickoff && hit.observed_at >= kickoff + DAY;
   const ttl = settled ? Infinity : kickoff ? 7*DAY : 3600000;
   if (hit && Date.now()-hit.observed_at<ttl) {
-    const staleStatus = finishedIds.has(Number(id)) && url.searchParams.get('full')==='true' && JSON.parse(hit.json).status!=='finished';
-    if (!staleStatus) return new Response(hit.json);
+    const finishedAt = finishedKickoffs.get(Number(id));
+    const beforeFinal = finishedAt != null && (hit.observed_at < finishedAt+2*3600000 ||
+      (url.pathname==='/api/v2/events/'+id+'/' && JSON.parse(hit.json).status!=='finished'));
+    if (!beforeFinal) return new Response(hit.json);
   }
   const until = db.prepare('SELECT until_ms FROM throttle WHERE id=1').get()?.until_ms;
   if (until>Date.now()) return new Response(null,{status:429,headers:{'retry-after':String(Math.ceil((until-Date.now())/1000))}});
@@ -98,6 +102,17 @@ async function resource(id,name) {
 
 async function collect(since) {
   const client = createBsdClient(key,archivedFetch);
+  // Only complete observations are replayable. Keep raw v2 responses under their
+  // real URLs and use their timestamps even when a retry serves them from cache.
+  const observed = db.prepare(`SELECT max(observed_at) AS at FROM captures WHERE path IN (?,?,?,?)`);
+  async function captureEvent(id) {
+    const event = await client.event(id,true);
+    const base = '/api/v2/events/'+id+'/';
+    const played = Object.hasOwn(event,'live_stats');
+    const {at} = observed.get(base,base+'lineups/',played ? base+'stats/' : null,played ? base+'incidents/' : null);
+    save(archivedEventPath(id),at,JSON.stringify(event));
+    return event;
+  }
   const now = Date.now(), upcoming = [], finished = [], teams = new Set();
   for (const league of LEAGUES.keys()) {
     const season = await client.season(league);
@@ -119,7 +134,7 @@ async function collect(since) {
       const kickoff = Date.parse(g.event_date);
       if (g.status==='finished') {
         finished.push(g);
-        finishedIds.add(g.id);
+        finishedKickoffs.set(g.id,kickoff);
         if (kickoff < now-2*DAY) historical.set(g.id,kickoff);
       } else if (ids.has(g.id) || (kickoff>now && kickoff<=now+7*DAY &&
         ['upcoming','notstarted','scheduled','not_started'].includes(g.status))) upcoming.push(g);
@@ -127,16 +142,14 @@ async function collect(since) {
   }
   let last = now;
   for (const g of upcoming.sort((a,b)=>Date.parse(a.event_date)-Date.parse(b.event_date))) {
-    const d = await client.event(g.id,true);
+    const d = await captureEvent(g.id);
     for (const team of [d.home_team_obj?.id,d.away_team_obj?.id]) if (Number.isSafeInteger(team)) teams.add(team);
     last = Math.max(last,Date.parse(g.event_date));
-    await client.legInfo(g.id);
-    await resource(g.id,'lineups');
   }
   const day = value=>new Date(value).toISOString().slice(0,10);
   for (const team of teams) await client.teamFixtures(team,day(now-35*DAY),day(last+8*DAY));
   for (const g of finished.sort((a,b)=>Date.parse(b.event_date)-Date.parse(a.event_date))) {
-    const event = await client.event(g.id,true);
+    const event = await captureEvent(g.id);
     const availability = await resource(g.id,'availability');
     if (availability?.available?.player_stats) await resource(g.id,'player-stats');
     if (event.lineups && availability?.available?.heatmaps!==false) await resource(g.id,'heatmaps');

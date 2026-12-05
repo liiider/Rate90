@@ -214,12 +214,16 @@ test('API sample, vendor fixture transport and offline feeds all use the same sc
   const url = new URL('http://localhost/api/matches?date=2026-11-22&source=live');
   const raw = {...event, shotmap:[shot(10,true),shot(52,false)]};
   const fetchVendor = async upstream => {
-    const detail = upstream.pathname.endsWith('/1/');
-    const firstPage = upstream.searchParams.get('page') === '1';
-    const league = upstream.searchParams.get('league');
-    const result = detail ? raw : {results:league === '1' && !firstPage ? [event] : [], next:null};
-    if (!detail && league === '1' && firstPage) Object.assign(result,{results:[{...event,id:2,status:'live'}],next:'page=2'});
-    return {ok:true, json:async () => result};
+    const fixture = {...event,league:undefined,league_id:1};
+    if (upstream.pathname==='/api/v2/events/1/') return Response.json(fixture);
+    if (upstream.pathname==='/api/v2/events/1/stats/') return Response.json({event_id:1,stats:null,shotmap:raw.shotmap});
+    if (upstream.pathname==='/api/v2/events/1/incidents/') return Response.json({event_id:1,incidents:[]});
+    if (upstream.pathname==='/api/v2/events/1/lineups/') return Response.json({event_id:1,lineups:null,lineup_status:'unavailable'});
+    assert.equal(upstream.pathname,'/api/v2/events/');
+    if (upstream.searchParams.get('league_id')!=='1') return Response.json({results:[],next:null});
+    return upstream.searchParams.get('offset')==='0'
+      ? Response.json({results:[{...fixture,id:2,status:'live'}],next:'?offset=1'})
+      : Response.json({results:[fixture],next:null});
   };
   const live = await getFeed(url, 'fixture', (day, token) => loadDay(day, token, fetchVendor));
   assert.equal(live.mode,'live');
@@ -262,7 +266,7 @@ test('vendor client propagates Retry-After and stops a never-ending calendar res
   const limited=createBsdClient('test',async()=>new Response(null,{status:429,headers:{'Retry-After':'3600'}}));
   await assert.rejects(limited.event(1), {status:429,retryAfterMs:3600000});
   let pages = 0;
-  const endless=createBsdClient('test',async()=>{pages++;return Response.json({results:[event],next:true});});
+  const endless=createBsdClient('test',async()=>{pages++;return Response.json({results:[event],next:'?offset='+pages});});
   await assert.rejects(endless.list(1,...dayBounds('2026-11-22')),/50 页/);
   assert.equal(pages,50);
 });

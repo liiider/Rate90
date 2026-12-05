@@ -2,7 +2,7 @@ import {readFile, mkdir, writeFile, rename, stat, rm} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {createBsdClient, summarize} from '../server/bsd.mjs';
+import {createBsdClient, fullEventSource, summarize} from '../server/bsd.mjs';
 import {isOwnGoal, validShotProbability} from '../server/shot-profile.mjs';
 import {rateMatch, ruleVersion} from '../server/recommend.mjs';
 import {assetDirectory, isFinishedFixture, readAsset} from '../server/collected-feed.mjs';
@@ -54,7 +54,7 @@ function coverage(data) {
 export async function fetchRounds(client, rounds, teamRows, output) {
   await mkdir(join(output,'events'),{recursive:true});
   const teams = new Map(teamRows.map(t=>[t.id,t.en]));
-  const manifest = {source:'BSD /api/events/{id}/?full=true',ruleVersion,startedAt:new Date().toISOString(),
+  const manifest = {source:fullEventSource,ruleVersion,startedAt:new Date().toISOString(),
     rounds:[],matches:[],errors:[]};
   let blocked;
   for (const {league,leagueId,round,matches} of rounds) {

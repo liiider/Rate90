@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
-import {beijingDate, dayBounds, LEAGUES, summarize} from './bsd.mjs';
+import {archivedEventPath, beijingDate, dayBounds, LEAGUES, summarize} from './bsd.mjs';
 import {rateMatch} from './recommend.mjs';
 
 export const MINUTE = 60_000, DAY = 1440 * MINUTE;
@@ -204,10 +204,17 @@ function saveDetail(db, event, row, now) {
 
 // Replay the latest full BSD observation per match through the same projection as live data.
 export function importArchivedEvents(db, archive, after = 0) {
-  const rows = archive.prepare(`SELECT c.path,c.observed_at,b.json FROM
-    (SELECT path,max(observed_at) AS observed_at FROM captures
-     WHERE path GLOB '/api/events/[0-9]*/[?]full=true' AND observed_at>? GROUP BY path) c
-    JOIN captures USING(path,observed_at) JOIN bodies b USING(hash) ORDER BY c.path`);
+  const rows = archive.prepare(`WITH versions AS (
+    SELECT path, max(observed_at) AS observed_at,
+      CASE WHEN path LIKE '/api/events/%' THEN substr(path,13,instr(substr(path,13),'/')-1)
+           ELSE substr(path,length('rate90/bsd-v2/events/')+1) END AS id
+    FROM captures WHERE observed_at>? AND
+      (path GLOB '/api/events/[0-9]*/[?]full=true' OR path GLOB 'rate90/bsd-v2/events/[0-9]*') GROUP BY path
+  ), ranked AS (
+    SELECT *,row_number() OVER (PARTITION BY id ORDER BY observed_at DESC,path DESC) AS rank FROM versions
+  )
+  SELECT r.path,r.observed_at,b.json FROM ranked r JOIN captures USING(path,observed_at)
+  JOIN bodies b USING(hash) WHERE rank=1 ORDER BY r.id`);
   const existing = db.prepare('SELECT * FROM games WHERE id=?');
   const restoreFixture = db.prepare('UPDATE games SET fixture=?,observed_at=? WHERE id=?');
   const restoreReview = db.prepare('UPDATE games SET phase=?,due=? WHERE id=?');
@@ -215,7 +222,7 @@ export function importArchivedEvents(db, archive, after = 0) {
   transaction(db, () => {
     for (const capture of rows.iterate(after)) {
       const event = JSON.parse(capture.json);
-      if (capture.path !== '/api/events/'+event.id+'/?full=true') throw Error('归档比赛 ID 不符');
+      if (capture.path !== archivedEventPath(event.id) && capture.path !== '/api/events/'+event.id+'/?full=true') throw Error('归档比赛 ID 不符');
       const at = capture.observed_at, fixture = fixtureOf(event);
       report.through = Math.max(report.through,at);
       const finished = fixture.status === 'finished';
@@ -340,7 +347,7 @@ export async function tick(db, client, now = Date.now()) {
     }
     catch (error) {
       if (pauseOnRateLimit(error)) return report;
-      if (row.phase === 'backfill' && error.status === 404) {
+      if (row.phase === 'backfill' && error.status === 404 && !error.resource) {
         db.prepare("UPDATE games SET phase='done',due=NULL WHERE id=?").run(row.id);
       } else defer(db,row.id,now+retry);
       report.errors.push('详情 ' + row.id + ' ' + error.message);
@@ -393,7 +400,7 @@ export async function collectSeason(db, client, {now = Date.now(), progress = ()
         report.details++;
         if (report.details % 25 === 0) progress('已采集比赛详情 ' + report.details + ' / ' + jobs.length);
       } catch (error) {
-        if (error.status !== 404) throw error;
+        if (error.status !== 404 || error.resource) throw error;
         report.errors.push('详情 ' + row.id + ' ' + error.message);
       }
     }

@@ -56,7 +56,8 @@ export function buildTacticalContext(f, raw, targetSide, names = new Map()) {
   for (const side of sides) {
     const team = raw.lineups?.confirmed === true ? raw.lineups[side] : null;
     const players = rows => list(rows).filter(p => p?.name).map(p => {
-      if (p.player_id != null) namesById.set(p.player_id,p.name);
+      const id = p.player_id ?? p.id;
+      if (id != null) namesById.set(id,p.name);
       return {name:p.name,role:p.specific_position ?? p.position};
     });
     teams[side] = {name:names.get(f[side]) || f[side],nameEn:f[side],coach:raw[side+'_coach']?.name,

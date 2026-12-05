@@ -30,28 +30,40 @@ def verify(db):
     for league in leagues:
         season = payload(f'/api/v2/leagues/{league}/season/')
         sid = (season.get('season') or season)['id']
-        cursor = f'/api/events/?league={league}&season={sid}&page=1'
+        base = f'/api/v2/events/?league_id={league}&season_id={sid}'
+        cursor = base + '&limit=200&offset=0'
+        v2 = cursor in latest
+        if not v2:
+            base = f'/api/events/?league={league}&season={sid}'
+            cursor = base + '&page=1'
         seen = set()
+        limit = 200
         while cursor:
             if cursor in seen:
                 raise ValueError('归档赛程分页重复')
             seen.add(cursor)
             page = payload(cursor)
             for game in page['results']:
-                if not game.get('replaced_by') and game.get('season', {}).get('id') == sid and game['status'] == 'finished':
+                season_id = game.get('season_id') if v2 else (game.get('season') or {}).get('id')
+                if not game.get('replaced_by') and season_id == sid and game['status'] == 'finished':
                     finished.add(game['id'])
             link = page.get('next')
             cursor = None
             if link:
                 query = parse_qs(urlsplit(str(link)).query)
-                paging = '&'.join(f'{k}={int(query[k][0])}' for k in ('page','limit','offset') if k in query)
-                if link is True:
+                if v2:
+                    limit = int(query.get('limit', [limit])[0])
+                    paging = f"limit={limit}&offset={int(query['offset'][0])}"
+                elif link is True:
                     paging = f'page={len(seen)+1}'
-                cursor = f'/api/events/?league={league}&season={sid}&{paging}'
+                else:
+                    paging = '&'.join(f'{k}={int(query[k][0])}' for k in ('page','limit','offset') if k in query)
+                cursor = f'{base}&{paging}'
     if not finished:
         raise ValueError('全量归档缺少已完赛赛程')
     for game_id in finished:
-        detail = payload(f'/api/events/{game_id}/?full=true')
+        keys = (f'rate90/bsd-v2/events/{game_id}', f'/api/events/{game_id}/?full=true')
+        detail = payload(max(keys, key=lambda key: latest.get(key, -1)))
         available = payload(f'/api/v2/events/{game_id}/availability/').get('available', {})
         if detail['id'] != game_id or detail['status'] != 'finished':
             raise ValueError(f'归档比赛状态不符 {game_id}')

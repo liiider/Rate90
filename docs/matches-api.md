@@ -105,4 +105,4 @@ journalctl --user -u rate90-collector.service -f
 
 ## 数据源费用口径
 
-Rate90 采用在项目所需额度内可长期免费使用的数据源。BSD 的字段定义见官方说明。[比赛与逐脚数据](https://sports.bzzoiro.com/docs/football/events/) · [v1 比赛接口](https://sports.bzzoiro.com/docs/football/v1/)
+Rate90 使用 BSD 足球 v2 接口。采集器从 `/api/v2/events/` 获取赛程，从单场的 `stats/`、`incidents/` 和 `lineups/` 获取评分、换人和阵容依据。SQLite 可继续导入已经保存的 v1 比赛。[BSD 比赛与逐脚数据](https://sports.bzzoiro.com/docs/football/events/)

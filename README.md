@@ -68,7 +68,7 @@ The collector uses Node.js and SQLite to fetch fixtures, rate matches and genera
 | `deploy/` | 采集器部署、静态发布及 SEO 页面生成 / Collector deployment, publishing and SEO generation |
 | `docs/` | 开发与部署文档 / Documentation |
 
-比赛数据主要来自 [BSD 足球数据接口](https://sports.bzzoiro.com/docs/football/v1/)，离线赛程可参考 [OpenFootball](https://github.com/openfootball/football.json)。原始比赛资料与 SQLite 保存在采集端，公开仓库携带计算后的展示快照。
+比赛数据主要来自 [BSD 足球 v2 接口](https://sports.bzzoiro.com/docs/football/events/)，离线赛程可参考 [OpenFootball](https://github.com/openfootball/football.json)。原始比赛资料与 SQLite 保存在采集端，公开仓库携带计算后的展示快照。
 
 ## 开发与复核 / Development
 

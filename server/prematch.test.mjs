@@ -15,9 +15,9 @@ test('BSD current season exposes the season ID used for fixtures for nested and 
   for (const payload of [{league_id:1,season},season]) {
     const client=createBsdClient('test',async url=>{
       if (url.pathname==='/api/v2/leagues/1/season/') return Response.json(payload);
-      assert.equal(url.pathname,'/api/events/');
-      assert.equal(url.searchParams.get('league'),'1');
-      assert.equal(url.searchParams.get('season'),'1058');
+      assert.equal(url.pathname,'/api/v2/events/');
+      assert.equal(url.searchParams.get('league_id'),'1');
+      assert.equal(url.searchParams.get('season_id'),'1058');
       return Response.json({results:[{id:209653}],next:null});
     });
     const current=await client.season(1);
@@ -28,15 +28,16 @@ test('BSD current season exposes the season ID used for fixtures for nested and 
   await assert.rejects(missing.season(1),/BSD 赛季 ID 无效 1/);
 });
 
-test('season fixtures follow the BSD offset while its page parameter stays constant',async()=>{
+test('season fixtures retain v2 filters while following offsets and page sizes',async()=>{
   const offsets=[];
   const client=createBsdClient('test',async url=>{
-    assert.equal(url.searchParams.get('season'),'1058');
-    assert.equal(url.searchParams.get('league'),'1');
+    assert.equal(url.searchParams.get('season_id'),'1058');
+    assert.equal(url.searchParams.get('league_id'),'1');
     const offset=Number(url.searchParams.get('offset'));
     offsets.push(offset);
+    assert.equal(url.searchParams.get('limit'),offset ? '1' : '200');
     return Response.json({results:[{id:offset+1}],next:offset===2?null:
-      'https://sports.bzzoiro.com/api/events/?league=1&limit=1&offset='+(offset+1)+'&page=1&season=1058'});
+      'https://sports.bzzoiro.com/api/v2/events/?league_id=1&limit=1&offset='+(offset+1)+'&season_id=1058'});
   });
   assert.deepEqual(await client.seasonFixtures(1,1058),[{id:1},{id:2},{id:3}]);
   assert.deepEqual(offsets,[0,1,2]);
