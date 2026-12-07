@@ -55,14 +55,16 @@
   function routeFromUrl(catalog = null) {
     const p = routeParams();
     const viewParam = p.get('view');
-    const tab = ['highlights', 'rankings', 'team'].includes(viewParam) ? viewParam : 'matches';
+    const period = ['weekend', '7d'].includes(p.get('period')) ? p.get('period') : 'auto';
+    const leagueOnly = Object.hasOwn(leagues, p.get('league')) && !['auto','7d','weekend'].includes(p.get('period'));
+    const explicitList = viewParam || p.has('round') || p.has('date') || leagueOnly;
+    const tab = ['highlights', 'rankings', 'team'].includes(viewParam) ? viewParam : explicitList ? 'matches' : 'highlights';
     const team = tab === 'team' ? (p.get('team') || '') : '';
-    const period = p.get('period') === 'weekend' ? 'weekend' : '7d';
     const sort = p.get('sort') || '';
     const linkedMatch = catalog?.byId.get(p.get('match'));
     const requested = p.get('league');
     const league = Object.hasOwn(leagues, requested) || requested === 'all' ? requested :
-      (linkedMatch?.league ?? 'all');
+      (tab === 'matches' ? linkedMatch?.league ?? 'all' : 'all');
     const roundChoice = p.get('round');
     const explicitAll = tab === 'matches' && roundChoice === 'all';
     const explicitRound = tab === 'matches' && !explicitAll && roundChoice != null
@@ -162,7 +164,7 @@
 
   const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
   const runningAnims = new WeakMap();
-  const TAB_ORDER = { matches: 0, highlights: 1, rankings: 2, team: 3 };
+  const TAB_ORDER = { highlights: 0, matches: 1, rankings: 2, team: 3 };
   const DETAIL_TAB_ORDER = { radar: 0, lineups: 1, substitutes: 2, stats: 3, events: 4, tactics: 5 };
 
   function prefersReducedMotion() {
@@ -365,8 +367,119 @@
     return { dx: 0, dy: 8, duration: 200 };
   }
 
+  const focusRails = new WeakMap();
+  let releaseFocusRails = () => {};
+
+  function initFocusRails() {
+    const cleanups = [];
+    document.querySelectorAll('[data-focus-rail]').forEach(rail => {
+      const track = rail.querySelector('.focus-track');
+      const cards = [...track.children];
+      const hero = rail.dataset.focusRail === 'hero';
+      let active = 0, pending = null, settleTimer;
+      const metrics = () => {
+        const max = Math.max(0,track.scrollWidth-track.clientWidth);
+        const base = cards[0]?.offsetLeft || 0;
+        const targets = cards.map(card => Math.max(0,Math.min(max,card.offsetLeft-base-(hero?(track.clientWidth-card.offsetWidth)/2:0))));
+        return {max,targets};
+      };
+      const paint = () => {
+        const {max,targets} = metrics();
+        const left = Math.max(0,track.scrollLeft);
+        const prev = max>1 && left>1, next = max>1 && left<max-1;
+        rail.dataset.canPrev = String(prev);
+        rail.dataset.canNext = String(next);
+        rail.dataset.scrollable = String(max>1);
+        if (pending === null) active = targets.reduce((best,x,i) => Math.abs(x-left)<Math.abs(targets[best]-left)?i:best,0);
+        cards.forEach((card,i) => { card.dataset.active = String(i===active); });
+        const count = rail.querySelector('.focus-rail-count');
+        if (count) count.textContent = (active+1)+' / '+cards.length;
+        rail.querySelector('[data-val="-1"]')?.toggleAttribute('disabled',!prev);
+        rail.querySelector('[data-val="1"]')?.toggleAttribute('disabled',!next);
+      };
+      const settle = () => {
+        clearTimeout(settleTimer);
+        pending = null;
+        paint();
+      };
+      const go = index => {
+        const {targets,max} = metrics();
+        if (max<=1) return;
+        active = Math.max(0,Math.min(cards.length-1,index));
+        pending = active;
+        const left = targets[active];
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        track.scrollTo({left,behavior:reduce?'instant':'smooth'});
+        paint();
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(settle,180);
+      };
+      const step = direction => {
+        const {targets} = metrics();
+        const position = pending === null ? track.scrollLeft : targets[pending];
+        const index = direction>0 ? targets.findIndex(x => x>position+1) : targets.findLastIndex(x => x<position-1);
+        if (index>=0) go(index);
+      };
+      const scroll = () => {
+        // Native touch/trackpad and programmatic scroll share the same state.
+        pending = null;
+        paint();
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(settle,120);
+      };
+      const keydown = ev => {
+        if (!['ArrowLeft','ArrowRight'].includes(ev.key) || metrics().max<=1) return;
+        ev.preventDefault();
+        step(ev.key==='ArrowRight'?1:-1);
+      };
+      const focusin = ev => {
+        const card = ev.target.closest('[data-pick-id]');
+        if (card && metrics().max>1) {
+          const box = card.getBoundingClientRect(), viewport = track.getBoundingClientRect();
+          if ((hero && cards.indexOf(card)!==active) || box.left<viewport.left-1 || box.right>viewport.right+1) go(cards.indexOf(card));
+        }
+      };
+      const needsActivation = card => {
+        if (metrics().max<=1) return false;
+        const box = card.getBoundingClientRect(), viewport = track.getBoundingClientRect();
+        return (hero && cards.indexOf(card)!==active) || box.left<viewport.left-1 || box.right>viewport.right+1;
+      };
+      // Prevent mouse focus from scrolling an exposed button into view before
+      // click decides whether it switches cards or opens match details.
+      track.addEventListener('pointerdown',ev => {
+        const card = ev.target.closest('[data-pick-id]');
+        if (ev.pointerType==='mouse' && card && needsActivation(card)) ev.preventDefault();
+      });
+      focusRails.set(rail,{step,activate(card) {
+        if (needsActivation(card)) {
+          go(cards.indexOf(card));
+          return true;
+        }
+        return false;
+      }});
+      track.addEventListener('scroll',scroll,{passive:true});
+      track.addEventListener('scrollend',settle);
+      rail.addEventListener('keydown',keydown);
+      // Only keyboard focus moves the track; pointer focus must not turn an edge click into a detail click.
+      const keyboardFocus = ev => { if (ev.target.matches(':focus-visible')) focusin(ev); };
+      track.addEventListener('focusin',keyboardFocus);
+      const resize = () => { pending=null; paint(); };
+      const observer = typeof ResizeObserver==='function' ? new ResizeObserver(resize) : null;
+      observer?.observe(track);
+      window.addEventListener('resize',resize);
+      paint();
+      cleanups.push(() => { clearTimeout(settleTimer); observer?.disconnect(); window.removeEventListener('resize',resize); });
+    });
+    releaseFocusRails = () => { cleanups.forEach(fn => fn()); releaseFocusRails=()=>{}; };
+  }
+
   function render() {
     if (!state.catalog) return;
+    releaseFocusRails();
+    const isFocusHome = state.route.tab === 'highlights';
+    document.body.classList.toggle('is-focus-home', isFocusHome);
+    document.querySelector('.page-shell')?.classList.toggle('is-focus-home', isFocusHome);
+    $('promo-rail').hidden = isFocusHome;
     syncShellCopy();
     renderTopBar();
     syncLeagueRail(state.route.tab === 'team' ? '' : state.route.league);
@@ -380,6 +493,7 @@
     if (state.route.tab === 'highlights') {
       document.title = t('highlightsTitle') + ' · Rate90';
       viewEl.innerHTML = highlightsView(state);
+      initFocusRails();
       if (motion) animateSwap(viewEl, motion);
       return;
     }
@@ -418,7 +532,7 @@
       p.set('view', 'highlights');
       if (league && league !== 'all') p.set('league', league);
       const period = changes.period ?? state.route.period;
-      if (period === 'weekend') p.set('period', 'weekend');
+      if (period === 'weekend' || period === '7d') p.set('period', period);
     } else if (tab === 'rankings') {
       p.set('view', 'rankings');
       if (league && league !== 'all') p.set('league', league);
@@ -432,6 +546,7 @@
       const sort = changes.sort ?? (state.route.tab === 'team' ? state.route.sort : '');
       if (sort === 'date') p.set('sort', 'date');
     } else {
+      p.set('view', 'matches');
       p.set('league', league);
       const date = changes.date ?? '';
       const future = Boolean(changes.future);
@@ -693,9 +808,9 @@
     }
   }
 
-  let copyTimer = null;
+  const copyTimers = new WeakMap();
 
-  async function copyMatchLink(matchId, button) {
+  async function copyMatchLink(matchId, button, pick = false) {
     const m = state.catalog.byId.get(matchId);
     if (!m) return;
     const url = new URL(location.href);
@@ -705,16 +820,31 @@
     url.searchParams.set('league', m.league);
     url.searchParams.set('round', m.round);
     url.searchParams.set('match', m.id);
+    if (pick) {
+      url.searchParams.delete('league');
+      url.searchParams.delete('round');
+    }
+    const shareUrl = routeUrl(url.searchParams);
     try {
-      await navigator.clipboard.writeText(url.href);
+      const text = pick ? [i18n.teamName(m.home) + ' vs ' + i18n.teamName(m.away) + ' · ' + t('focusRating') + ' ' + m.rating.toFixed(1), window.Rate90.views.focusReason(m), t('focusGuide'), shareUrl].join('\n') : shareUrl;
+      await navigator.clipboard.writeText(text);
+      if ($('live-status')) $('live-status').textContent = t('copiedLink');
       if ($('share-feedback')) $('share-feedback').textContent = t('copiedLink');
       if (button) {
+        const feedback = button.parentElement.querySelector('.focus-copy-status');
+        if (feedback) feedback.textContent = t('copiedLink');
         morphTo(button, 'check', 'snappy');
-        clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => morphTo(button, 'link', 'smooth'), 1800);
+        clearTimeout(copyTimers.get(button));
+        copyTimers.set(button, setTimeout(() => {
+          morphTo(button, 'link', 'smooth');
+          if (feedback) feedback.textContent = '';
+        }, 1800));
       }
     } catch {
-      if ($('share-feedback')) $('share-feedback').textContent = url.href;
+      if ($('share-feedback')) $('share-feedback').textContent = shareUrl;
+      if ($('live-status')) $('live-status').textContent = t('focusCopyFailed');
+      const feedback = button?.parentElement.querySelector('.focus-copy-status');
+      if (feedback) feedback.textContent = t('focusCopyFailed');
     }
   }
 
@@ -914,19 +1044,31 @@
     if (pop && !pop.hidden && !ev.target.closest('.date-picker-wrap')) closeCalendar();
     const rpop = $('round-popover');
     if (rpop && !rpop.hidden && !ev.target.closest('.round-jump')) closeRoundMenu();
+    const pickCard = ev.target.closest('[data-pick-id]');
+    const rail = ev.target.closest('[data-focus-rail]');
+    if (pickCard && focusRails.get(rail)?.activate(pickCard)) { ev.preventDefault(); return; }
+    if (pickCard?.classList.contains('focus-stage-card') && !ev.target.closest('button,a')) {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && pickCard.contains(selection.anchorNode)) return;
+      pickCard.querySelector('[data-act="details"]').click();
+      return;
+    }
     const btn = ev.target.closest('[data-act]');
     if (!btn) return;
     const { act, val } = btn.dataset;
 
     if (!state.catalog && act !== 'skip') return;
     switch (act) {
+      case 'focusStep':
+        focusRails.get(rail)?.step(Number(val));
+        break;
       case 'skip':
         ev.preventDefault();
         $('main').focus();
         break;
       case 'home':
         ev.preventDefault();
-        navigate({ tab: 'matches', league: 'all', round: null, allRounds: false, date: '', future: false });
+        navigate({ tab: 'highlights', league: 'all', period: 'auto' });
         break;
       case 'nav':
         if (val === 'matches') {
@@ -951,6 +1093,9 @@
         break;
       case 'backRankings':
         navigate({ tab: 'rankings', league: state.route.league, sort: '' });
+        break;
+      case 'focusLeague':
+        navigate({ tab: 'matches', league: val, round: null, allRounds: false, date: '', future: false });
         break;
       case 'league':
         if (state.route.tab === 'highlights' || state.route.tab === 'rankings') {
@@ -1053,6 +1198,9 @@
       case 'retryDetails':
         await loadFacts(val);
         break;
+      case 'copyPick':
+        await copyMatchLink(val, btn, true);
+        break;
       case 'copyLink':
         await copyMatchLink(val, btn);
         break;
@@ -1149,7 +1297,7 @@
       state.previewLoading = true;
       window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data => {
         state.catalog.prematch = data;
-        render();
+        if (state.route.tab === 'matches') render();
       }).catch(() => {}).finally(() => { state.previewLoading = false; });
     }
   } catch {

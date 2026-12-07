@@ -23,6 +23,7 @@
   };
 
   const paths = {
+    arrowRight: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
     history: '<path d="M3.5 11.5a8.5 8.5 0 1 1 2.1 5.7M3.5 5.5v6h6M12 7.8v4.5l3 1.9"/>',
     undo: '<path d="M5 10.5h9a4.5 4.5 0 0 1 0 9h-2M5 10.5l4-4M5 10.5l4 4"/>',
     left: '<path d="M14.5 6.5 9 12l5.5 5.5"/>',
@@ -246,13 +247,13 @@
     return '';
   }
 
-  function matchCard(m, { showLeagueIcon, showCompetition = false, isHero } = {}) {
+  function matchCard(m, { showLeagueIcon, showCompetition = false, isHero, showTags = true } = {}) {
     const meta = leagueShort(m.league) + ' · ' + roundName(m.league, m.round);
     const ymd = i18n?.matchDateYmd ? i18n.matchDateYmd(m) : m.date;
     const hm = i18n?.matchTimeHm ? i18n.matchTimeHm(m) : m.time;
     const time = cnDate(ymd) + (hm ? ' ' + hm : '');
     const crestSize = isHero ? 'hero' : 'card';
-    const tags = styleTagPills(m);
+    const tags = showTags ? styleTagPills(m) : '';
     const popover = scorePopover(m);
     return '<article class="match-card' + (isHero ? ' is-hero' : '') + (tags ? ' has-tags' : '') + cardTierClass(m.rating, isHero) + '">' +
       (Number.isFinite(m.rating) && (m.rating >= 8 || isHero) ? '<span class="card-glow" aria-hidden="true"></span>' : '') +
@@ -287,6 +288,47 @@
   }
 
   let radarGradSeq = 0;
+
+  // A separate, compact presentation keeps the detail radar unchanged.
+  function focusRadarSvg(m, { mini = false } = {}) {
+    const valid = Array.isArray(m.radar) && m.radar.length === 6 && m.radar.every(Number.isFinite);
+    const values = valid ? m.radar.map(v => Math.max(0, Math.min(100, v))) : null;
+    const w = mini ? 86 : 340, h = mini ? 64 : 176, r = mini ? 27 : 52;
+    const cx = w / 2, cy = h / 2;
+    const point = (i, ratio) => {
+      const angle = (i * 60 - 90) * Math.PI / 180;
+      return [cx + Math.cos(angle) * r * ratio, cy + Math.sin(angle) * r * ratio];
+    };
+    const pair = p => p.map(v => v.toFixed(2)).join(',');
+    const hex = ratio => Array.from({length:6}, (_,i) => pair(point(i, ratio))).join(' ');
+    const top = new Set(values ? values.map((v,i) => ({v,i})).filter(x => x.v > 0).sort((a,b) => b.v-a.v || a.i-b.i).slice(0,2).map(x => x.i) : []);
+    const rings = [0.5,1].map(n => '<polygon class="focus-radar-ring" points="'+hex(n)+'"/>').join('');
+    const axes = Array.from({length:6}, (_,i) => {
+      const [x,y] = point(i,1);
+      return '<line class="focus-radar-axis" x1="'+cx+'" y1="'+cy+'" x2="'+x+'" y2="'+y+'"/>';
+    }).join('');
+    const id = 'focus-radar-' + (++radarGradSeq);
+    const points = values?.map((v,i) => pair(point(i,v/100))).join(' ');
+    const sheen = !mini && m.rating >= 9 && points;
+    const defs = points ? '<defs><radialGradient id="'+id+'" cx="32%" cy="25%" r="82%">'+
+      '<stop class="focus-radar-light" stop-opacity="'+(mini?'.26':'.78')+'"/><stop offset="1" class="focus-radar-tint" stop-opacity=".22"/></radialGradient>'+
+      (sheen ? '<clipPath id="'+id+'-clip"><polygon points="'+points+'"/></clipPath>'+
+        '<linearGradient id="'+id+'-shine"><stop stop-color="white" stop-opacity="0"/><stop offset=".5" stop-color="white" stop-opacity=".38"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>' : '')+'</defs>' : '';
+    const polygon = points ? '<polygon class="focus-radar-shape" points="'+points+'" fill="url(#'+id+')"/>' : '';
+    const sweep = sheen ? '<g clip-path="url(#'+id+'-clip)"><rect class="focus-radar-sheen" x="0" y="0" width="32" height="'+h+'" fill="url(#'+id+'-shine)"/></g>' : '';
+    const dots = !mini && values ? [...top].map(i => {
+      const [x,y] = point(i,values[i]/100);
+      return '<g transform="translate('+x+' '+y+')"><circle class="focus-radar-halo" r="6.2"/><circle class="focus-radar-peak" r="2.8"/></g>';
+    }).join('') : '';
+    const dims = t('radarDims');
+    const labels = mini ? '' : (Array.isArray(dims) ? dims.map(d => d[1]) : t('focusRadarAxes')).map((label,i) => {
+      const vertical = i === 0 || i === 3;
+      const [px,y] = point(i, vertical ? 1.24 : 1.22);
+      const x = px + (vertical ? 0 : i < 3 ? 3 : -3);
+      return '<text class="focus-radar-label'+(top.has(i)?' is-top':'')+'" x="'+x+'" y="'+y+'" text-anchor="'+(vertical?'middle':i<3?'start':'end')+'" dominant-baseline="middle">'+e(label)+'</text>';
+    }).join('');
+    return '<svg class="focus-radar'+(mini?' is-mini':'')+'" viewBox="0 0 '+w+' '+h+'" '+(mini?'aria-hidden="true"':'role="img" aria-label="'+e(t('radarTitle'))+'"')+'>'+defs+rings+axes+polygon+sweep+dots+labels+'</svg>';
+  }
 
   function radarSvg(m, { w = 300, h = 212, r = 68, compact = false, animate = false } = {}) {
     const vals = m?.radar;
@@ -446,6 +488,7 @@
     canWatch,
     miniMatchRow,
     radarSvg,
+    focusRadarSvg,
     promoRail,
     matchVerdict,
     dialogHead
