@@ -667,36 +667,72 @@ class Guide:
         body += self.night_link() + self.cards(rows, 50) + self.season_link()
         self.add(title, desc, body, crumbs=[(h1, self.path)], games=rows[:50], modified=change_date(rows))
 
+    def fixture_card(self, game, anchor):
+        """Use the match time as published, even when this HTML is read after midnight."""
+        start = game['at'].astimezone(self.zone)
+        if game.get('timeKnown'):
+            stamp = f'{self.day(start, False)} {start:%H:%M}'
+            clock = f'<time datetime="{start.isoformat()}" data-start="{stamp}">{start:%H:%M}</time>'
+        else:
+            clock = '<span class="g-tbd">' + self.t('待定', 'TBD') + '</span>'
+        code = game['league']
+        league = self.link(self.local(league_url(code)), self.league(code)) if code in self.c.by_league else f'<span>{self.league(code)}</span>'
+
+        def side(key):
+            name = escape(self.name(key))
+            return self.link(self.team(key), name) if key in self.c.club_links else name
+
+        teams = side(game['home']) + ' vs ' + side(game['away'])
+        note = ('<p><b>' + self.t('AI 赛前看点', 'AI preview') + '</b> ' + escape(game['reason']) + '</p>') if game['reason'] else ''
+        return f'<article class="g-fixture" id="{anchor}"><div>{clock}{league}<h3>{teams}</h3></div>{note}</article>'
+
     def today_page(self):
         self.path = self.local('/en/today/')
         day = self.c.now.astimezone(self.zone).date()
-        games = today_fixtures(self.c.index, self.c.prematch, self.c.now, lang=self.lang, zone=self.zone)
-        games = [g for g in games if g['home'] in self.c.teams and g['away'] in self.c.teams]
+        dates = [day, day + timedelta(days=1)]
+        schedule = {d: [] for d in dates}
+        # A single cut-off preserves the scope of the prematch picks. Upcoming
+        # Chinese fixtures after midnight must survive the evening deployment.
+        for g in today_fixtures(self.c.index, self.c.prematch, self.c.now, lang=self.lang, zone=self.zone, days=2):
+            if g['home'] in self.c.teams and g['away'] in self.c.teams:
+                schedule[g['at'].astimezone(self.zone).date()].append(g)
         replays = [m for m in self.c.matches if m['at'].astimezone(self.zone).date() == day]
         zone = self.t('北京时间', 'UTC')
-        h1 = self.t('今天看哪场足球比赛？', 'Which football matches should I watch today?')
-        title = self.t('今日足球赛程与看点｜欧冠、五大联赛推荐', 'Football Today – Fixtures & Match Picks Without Scores')
-        desc = self.t(f'查看{self.day(day)}的足球赛程、开球时间和赛前推荐。错过直播也能按无剧透评分选择全场回看或集锦。',
-                      f'Football fixtures for {self.day(day)} UTC. Compare kick-off times and pre-match picks, then choose a replay without seeing the result.')
-        intro = self.t('按开球时间选比赛。赛前看点会标注来源，赛后观赏分在数据齐全后更新。',
-                       'Choose a kick-off or catch up on a replay. Pre-match notes are labelled separately from ratings after the game.')
-        body = self.title_block(h1, intro, f'{self.day(day)} · {zone}')
-        body += self.night_link()
-        body += self.heading(self.t('待开赛', 'Upcoming matches'), zone)
-        if not games:
-            body += '<p class="g-note">' + self.t('本次更新中没有今天尚未开球的比赛。', 'No further kick-offs for this date in the published schedule.') + '</p>'
-        for g in games:
-            when = g['at'].astimezone(self.zone).strftime('%H:%M') if g.get('timeKnown') else self.t('待定', 'TBD')
-            reason = ('<p><b>' + self.t('AI 赛前看点', 'AI preview') + '</b> ' + escape(g['reason']) + '</p>') if g['reason'] else ''
-            body += (f'<article class="g-fixture"><div><time datetime="{g["at"].isoformat()}">{when}</time>'
-                     + (self.link(self.local(league_url(g['league'])), self.league(g['league']))
-                        if g['league'] in self.c.by_league else f'<span>{self.league(g["league"])}</span>')
-                     + f'<h3>{escape(self.duel(g))}</h3></div>{reason}</article>')
+        span = (f'{self.day(day, day.year != dates[1].year)} – {self.day(dates[1])}' if self.en
+                else f'{self.day(day)} – {self.day(dates[1], day.year != dates[1].year)}')
+        h1 = self.t('今日足球赛程与赛前看点', 'Football fixtures today and tomorrow')
+        title = self.t('今日足球赛程｜今晚和明天的开球时间与看点', 'Football Today & Tomorrow – Kick-off Times and Picks')
+        desc = self.t(f'查看{span}的足球赛程和赛前看点。按北京时间查开球时间、两队近期比赛和无剧透评分，跨过午夜也能找到下一场。',
+                      f'Football fixtures for {span} UTC. Check kick-off times, read pre-match picks and compare recent games for both teams without seeing the score.')
+        intro = self.t('按开球时间排列。点击球队名，查看近期比赛的无剧透评分。开球时间以赛事方最新安排为准。',
+                       'Listed by kick-off time. Select a team for spoiler-free ratings of its recent games. Scheduled times may change.')
+        body = self.title_block(h1, intro, f'{span} · {zone}')
+        jumps, groups, first = [], [], ''
+        for d, fixtures in schedule.items():
+            fixtures.sort(key=lambda g: (not g.get('timeKnown'), g['at'], g['id']))
+            label = self.day(d, False)
+            target = 'schedule-' + d.isoformat()
+            jumps.append(f'<a href="#{target}">{label}</a>')
+            count = len(fixtures)
+            detail = self.t(f'{count} 场 · {zone}', f'{count} {"fixture" if count == 1 else "fixtures"} · {zone}')
+            listing = self.heading(label, detail)
+            if not fixtures:
+                listing += '<p class="g-note">' + self.t('本次更新未列出这一天尚未开球的比赛。', 'No further kick-offs for this date in the published schedule.') + '</p>'
+            for i, g in enumerate(fixtures, 1):
+                anchor = f'{target}-{i}'
+                if not first and g.get('timeKnown'):
+                    start = g['at'].astimezone(self.zone)
+                    text = self.t('首场开球', 'First kick-off')
+                    first = f'<a class="g-text" data-next-kickoff href="#{anchor}">{text} · {label} {start:%H:%M} ↓</a>'
+                listing += self.fixture_card(g, anchor)
+            groups.append(f'<section id="{target}">{listing}</section>')
+        jumps.append('<a href="#replays">' + self.t('赛后评分', 'Replay picks') + '</a>')
+        body += ('<nav class="g-chips" aria-label="' + self.t('按日期查看赛程', 'Jump to a date') + '">'
+                 + ''.join(jumps) + '</nav>' + first + ''.join(groups))
         rows = ranking(replays or self.c.recent or self.c.matches)[:10]
-        body += self.heading(self.t('今日已评分', 'Rated today') if replays else self.t('近期值得回看', 'Recent replay picks'))
-        body += self.cards(rows)
+        rated = self.t(f'{self.day(day, False)}已评分', f'Rated on {self.day(day, False)}') if replays else self.t('近期值得回看', 'Recent replay picks')
+        body += '<section id="replays">' + self.heading(rated) + self.night_link() + self.cards(rows) + '</section>'
         self.add(title, desc, body, games=rows, crumbs=[(self.t('今日赛程', 'Today'), self.path)], modified=self.c.now.astimezone(UTC).date().isoformat())
-
 
     def league_page(self, code, rows):
         self.path = self.local(league_url(code))

@@ -29,6 +29,46 @@ class SearchTest(unittest.TestCase):
         self.assertEqual([(g['home'], g['at'].hour) for g in en], [('1', 17)])
         self.assertEqual(today_fixtures(self.index, {}, self.now + timedelta(hours=3)), [])
 
+    def test_two_date_schedule_keeps_overnight_matches_in_order(self):
+        for i, (day, clock, status) in enumerate([
+            ('19', '03:15', 'notstarted'), ('18', '23:45', 'notstarted'),
+            ('19', '00:00', 'notstarted'), ('20', '00:00', 'notstarted'),
+            ('19', '01:45', 'postponed'), ('19', '', 'notstarted'),
+            ('18', '22:30', 'notstarted'), ('19', '03:15', 'notstarted')
+        ]):
+            self.index['fixtures'].append(dict(self.game, id=880+i, date='2026-12-'+day, time=clock, status=status))
+        self.assertEqual([g['id'] for g in today_fixtures(self.index, {}, self.now, zone=CHINA)], ['881'])
+        cat = Catalogue(self.index, self.teams, {})
+        zh = Guide(cat, 'zh', '', {})
+        zh.today_page()
+        page = zh.pages['/zh/today/']
+        self.assertIn('data-next-kickoff href="#schedule-2026-12-18-1"', page)
+        self.assertIn('href="../teams/a-b-1/"', page)
+        self.assertEqual(page.count('class="g-fixture"'), 5)
+        self.assertEqual(page.count('data-start="12月19日 03:15"'), 2)
+        self.assertNotIn('01:45', page)
+        self.assertIn('>待定</span>', page)
+        self.assertNotIn('data-start="12月19日 12:00"', page)
+        self.assertLess(page.index('>23:45</time>'), page.index('>00:00</time>'))
+        self.assertLess(page.index('>00:00</time>'), page.index('>03:15</time>'))
+        self.assertNotIn('id="schedule-2026-12-20"', page)
+        en = Guide(cat, 'en', '', {})
+        en.today_page()
+        english = en.pages['/en/today/']
+        self.assertIn('data-start="19 Dec 16:00"', english)
+        self.assertIn('data-start="18 Dec 16:00"', english)
+        self.assertIn('>TBD</span>', english)
+
+    def test_schedule_hides_the_kickoff_jump_if_there_is_no_time(self):
+        for lang in ('en', 'zh'):
+            cat = Catalogue(self.index, self.teams, {})
+            guide = Guide(cat, lang, '', {})
+            guide.today_page()
+            page = guide.pages[f'/{lang}/today/']
+            self.assertNotIn('data-next-kickoff', page)
+            self.assertIn('id="replays"', page)
+            self.assertNotIn('class="g-fixture"', page)
+
     def test_preview_language_and_scope(self):
         game = dict(id='774', kickoff=int((self.now + timedelta(minutes=5)).timestamp()*1000),
                     home={'id': 1}, away={'id': 2}, league='pl')

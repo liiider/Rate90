@@ -85,11 +85,17 @@
 .g-table a {display:flex;align-items:center;gap:10px}
 .g-table a span {color:var(--ink-2);width:24px;flex:none}
 .g-table td:last-child {font-weight:700}
-.g-fixture {padding:18px 22px;border-radius:13px}
+.g-fixture {padding:18px 22px;border-radius:13px;scroll-margin-top:18px}
+.g-fixture:target {background:var(--hover)}
+.g-fixture.is-next {border-color:var(--brand)}
+.guide-page [data-next-kickoff] {margin-top:10px}
+.guide-page [id^="schedule-"] .g-heading {margin-top:20px}
 .g-fixture+.g-fixture {margin-top:9px}
 .g-fixture>div {flex-wrap:wrap}
-.g-fixture a {color:var(--ink-2);font-size:13px;min-width:120px}
-.g-fixture time {font-weight:700;color:var(--brand)}
+.g-fixture>div>a {color:var(--ink-2);font-size:13px;min-width:120px}
+.g-fixture a:hover,.g-fixture h3 a {text-decoration:underline;text-decoration-color:var(--grid);text-underline-offset:4px}
+.g-fixture a:hover {color:var(--brand);text-decoration-color:currentColor}
+.g-fixture time,.g-fixture .g-tbd {font-weight:700;color:var(--brand);min-width:46px}
 .g-fixture h3 {font-size:16px}
 .g-fixture p {margin-top:12px;color:var(--ink-2);font-size:14px;line-height:1.7}
 .g-fixture p b {font-size:12px;color:var(--brand);margin-right:5px}

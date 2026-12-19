@@ -308,8 +308,10 @@ def match_cards(page, rows, teams, limit=20, show_league=True):
     return '<section class="round-group is-merged-group"><div class="card-stack">' + ''.join(cards) + '</div></section>'
 
 
-def today_fixtures(index, prematch, now, *, lang='en', zone=timezone.utc):
-    """Use the published fixture status and available prematch recommendations."""
+def today_fixtures(index, prematch, now, *, lang='en', zone=timezone.utc, days=1):
+    """Keep the publisher's one-day default. Count dates in the reader's zone."""
+    start = now.astimezone(zone).date()
+    end = start + timedelta(days=days)
     scheduled = {}
     by_id = {str(f['id']): f for f in index.get('fixtures', []) if f.get('id')}
     for key, f in by_id.items():
@@ -343,7 +345,8 @@ def today_fixtures(index, prematch, now, *, lang='en', zone=timezone.utc):
             if item.get('id') in keys and isinstance(reason, str) and reason.strip():
                 reasons[item['id']] = reason.strip()
     return sorted(
-        (dict(g, reason=reasons.get(key, '')) for key, g in scheduled.items() if g['at'].astimezone(zone).date() == now.astimezone(zone).date()),
+        (dict(g, reason=reasons.get(key, '')) for key, g in scheduled.items()
+         if start <= g['at'].astimezone(zone).date() < end),
         key=lambda g: (not bool(g['reason']), g['at'], g['id']),
     )
 

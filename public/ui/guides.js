@@ -26,6 +26,30 @@
       }
     }
   }
+  const nextKickoff = document.querySelector('[data-next-kickoff]');
+  if (nextKickoff) {
+    // Absolute timestamps include the page's time zone. Keep the dates and
+    // fixtures readable without JavaScript, including after a day changes.
+    const times = [...document.querySelectorAll('time[data-start]')].map(time => ({
+      row: time.closest('.g-fixture'), label: time.dataset.start, at: Date.parse(time.dateTime)
+    }));
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = Date.now();
+      const next = times.find(item => item.at > now);
+      for (const {row, at} of times) row.classList.toggle('is-next', at === next?.at);
+      nextKickoff.hash = next ? next.row.id : 'replays';
+      nextKickoff.textContent = next
+        ? (en ? 'Next kick-off' : '下次开球') + ' · ' + next.label + ' ↓'
+        : (en ? 'All listed kick-off times have passed. See replay picks ↓' : '所列开球时间已过，查看赛后评分 ↓');
+      if (next && !document.hidden) timer = setTimeout(refresh, Math.min(2147483647, next.at - now + 50));
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+  }
+
   const compare = document.querySelector('[data-compare]');
   if (compare) {
     const list = document.getElementById('league-rates');
