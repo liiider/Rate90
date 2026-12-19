@@ -4,7 +4,7 @@
   "installCommand": "",
   "buildCommand": "python3 deploy/search_site.py --live",
   "outputDirectory": "dist/search-site",
-  "ignoreCommand": "case \"${VERCEL_GIT_COMMIT_MESSAGE:-$(git log -1 --format=%s 2>/dev/null)}\" in \"Publish Rate90 match data \"*) exit 0;; esac; git diff --quiet HEAD^ HEAD -- public deploy/search_site.py deploy/seo_pages.py .vercelignore vercel.json 2>/dev/null && exit 0; exit 1",
+  "ignoreCommand": "case \"${VERCEL_GIT_COMMIT_MESSAGE:-$(git log -1 --format=%s)}\" in \"Publish Rate90 match data \"*) exit 0;; esac; git diff --quiet HEAD^ HEAD -- public deploy/search_site.py deploy/seo_pages.py .vercelignore vercel.json || exit 1",
   "headers": [
     {
       "source": "/ui/data/collected-index.js",
