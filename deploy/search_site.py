@@ -6,6 +6,7 @@ step runs on each deployment. Never feed private match details into a guide.
 import argparse
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from hashlib import sha256
 from html import escape
 import json
@@ -23,6 +24,7 @@ from seo_pages import (BASE, CHINA, DOMESTIC, LEAGUES, TAGS, file_path, league_u
 
 
 UTC = timezone.utc
+FEEDS = {'zh': '/feed-zh.xml', 'en': '/feed-en.xml'}
 ROOT = Path(__file__).resolve().parents[1]
 LANG = {'zh': 'zh-Hans', 'en': 'en'}
 COMPETITIONS = {'cl': '欧冠', 'pl': '英超', 'll': '西甲', 'sa': '意甲', 'bl': '德甲', 'l1': '法甲'}
@@ -73,15 +75,25 @@ def section(html, name, content):
     return html[:html.index(begin) + len(begin)] + '\n' + content + '\n' + html[html.index(end):]
 
 
-def change_date(rows):
-    # Use timestamps of public ratings, never HTTP request time or a routine scan.
+def changed_at(game):
+    # Only public rating or style updates count. A routine scan has no effect.
     stamps = []
-    for m in rows:
-        for key in ('capturedAt', 'stylesCapturedAt'):
-            value = m.get(key)
-            if value and re.fullmatch(r'\d{4}-\d\d-\d\dT.*', str(value)):
-                stamps.append(datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(UTC).date())
-    return max(stamps).isoformat() if stamps else None
+    for key in ('capturedAt', 'stylesCapturedAt'):
+        value = game.get(key)
+        if not isinstance(value, str):
+            continue
+        try:
+            stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        if stamp.tzinfo is not None:
+            stamps.append(stamp.astimezone(UTC))
+    return max(stamps, default=None)
+
+
+def change_date(rows):
+    stamps = [stamp for m in rows if (stamp := changed_at(m))]
+    return max(stamps).date().isoformat() if stamps else None
 
 
 def valid_radar(m):
@@ -297,6 +309,49 @@ class Guide:
         return '<ol class="g-list">' + ''.join(items) + '</ol>'
 
 
+    def feed_title(self):
+        return self.t('Rate90 足球无剧透观赏评分', 'Rate90 — Spoiler-free football ratings')
+
+    def feed(self):
+        """A score-free RSS 2.0 feed. Item dates come from real rating updates."""
+        rss = ET.Element('rss', {'version': '2.0', 'xmlns:atom': 'http://www.w3.org/2005/Atom'})
+        channel = ET.SubElement(rss, 'channel')
+        ET.SubElement(channel, 'title').text = self.feed_title()
+        ET.SubElement(channel, 'link').text = BASE + self.home
+        ET.SubElement(channel, 'atom:link', href=BASE + FEEDS[self.lang], rel='self', type='application/rss+xml')
+        ET.SubElement(channel, 'language').text = self.t('zh-cn', 'en-gb')
+        ET.SubElement(channel, 'description').text = self.t(
+            '欧冠与五大联赛最新 60 场比赛的回看建议和观赏分，不含比分或赛果。',
+            'Full match or highlights? The 60 latest rated games from the Champions League and Europe’s top five leagues, without results.')
+        games = sorted((m for m in self.c.matches if m['id'] in self.c.links),
+                       key=lambda m: (m['at'], m['id']), reverse=True)[:60]
+        dates = {m['id']: changed_at(m) for m in games}
+        stamps = [date for date in dates.values() if date is not None]
+        if stamps:
+            ET.SubElement(channel, 'lastBuildDate').text = format_datetime(max(stamps), usegmt=True)
+        ET.SubElement(channel, 'ttl').text = '240'
+        for game in games:
+            node = ET.SubElement(channel, 'item')
+            link = BASE + self.match_path(game)
+            competition = self.league(game['league'])
+            ET.SubElement(node, 'title').text = f'{self.duel(game)} · {competition} · {self.day(game["at"])}'
+            ET.SubElement(node, 'link').text = link
+            ET.SubElement(node, 'guid', isPermaLink='true').text = link
+            ET.SubElement(node, 'category').text = competition
+            date = dates[game['id']]
+            if date:
+                ET.SubElement(node, 'pubDate').text = format_datetime(date, usegmt=True)
+            axis = max(range(6), key=game['radar'].__getitem__)
+            measure = self.t(*AXES[axis][:2])
+            score = game['radar'][axis]
+            rating = f'{game["rating"]:.1f}/10'
+            choice = self.decision(game)
+            ET.SubElement(node, 'description').text = self.t(
+                f'观赏分 {rating}，{choice}。单项最高是{measure}，{score:g}/100。{CUES[axis][0]}',
+                f'Watchability {rating}. {choice}. The strongest measure is {measure.lower()} at {score:g}/100. {CUES[axis][1]}')
+        return ET.tostring(rss, encoding='utf-8', xml_declaration=True) + b'\n'
+
+
     def head(self, title, description, crumbs, games, kind):
         path = self.path
         canonical = BASE + path
@@ -357,6 +412,11 @@ class Guide:
         path = self.path
         trail = [(self.t('回看首页', 'Home'), self.home), *crumbs] if crumbs else []
         head = self.head(title, description, trail, games, kind)
+        subscribe = ''
+        if path == self.home or path.endswith(('/last-night/', '/weekend/', '/today/', '/method/')):
+            head += (f'\n  <link rel="alternate" type="application/rss+xml" title="{escape(self.feed_title())}"'
+                     f' href="{BASE + FEEDS[self.lang]}">')
+            subscribe = ' ' + self.link(FEEDS[self.lang], self.t('订阅评分 RSS', 'Ratings RSS'))
         if path == '/':
             markup = section(self.source, 'search-meta', head)
             markup = markup.replace('id="replay-guides" hidden>', 'id="replay-guides">')
@@ -400,7 +460,7 @@ class Guide:
   <div class="g-wrap">{self.league_nav(active)}</div>
   <main class="g-wrap" id="main" tabindex="-1">{crumb_html}{body}</main>
   <footer class="g-footer g-wrap"><span>© Rate90 · {sub}</span>
-    {self.link(self.local('/en/method/'), self.t('评分方法与数据来源', 'Method & sources'))}
+    {self.link(self.local('/en/method/'), self.t('评分方法与数据来源', 'Method & sources'))}{subscribe}
     {self.app(self.t('打开互动赛程', 'Open match browser'), view='matches')}
   </footer>
 </body>
@@ -760,6 +820,13 @@ class Guide:
         src = '<a href="https://sports.bzzoiro.com/docs/football/events/">BSD Football</a>'
         formula = '<a href="https://github.com/liiider/Rate90/blob/main/server/recommend.mjs">' + self.t('评分代码', 'rating code') + '</a>'
         body += '<p>' + self.t(f'赛程和事件主要来自 {src}。已完赛且资料齐全后才会评分，数据更正可能改变分数。阵容强弱、球迷投票和赛前 AI 看点都不直接计入观赏分。你可以查阅公开的{formula}。', f'Fixtures and events come primarily from {src}. Ratings require enough data after the final whistle and can change after corrections. Club reputation, fan votes and AI previews do not add points. See the open-source {formula}.') + '</p></article>'
+        address = BASE + FEEDS[self.lang]
+        body += '<section class="g-reading" id="subscribe"><h2>' + self.t('怎样订阅最新观赏分？', 'Subscribe to new ratings') + '</h2>'
+        body += '<p>' + self.t('把下方网址添加到 RSS 阅读器，就能收到最新 60 场已评分比赛的选场建议。订阅里没有比分、胜负和赛后新闻。',
+                               'Add this URL to an RSS reader for the 60 latest rated matches, with replay tips and no scores or results.') + '</p>'
+        body += (f'<p><a data-feed-url href="{address}">{address}</a></p><div class="g-actions">'
+                 '<button type="button" data-share hidden>' + self.t('复制订阅地址', 'Copy feed URL')
+                 + '</button><span role="status"></span></div></section>')
         self.add(title, desc, body, kind='AboutPage', crumbs=[(self.t('评分方法', 'How we rate'), self.path)])
 
     def generate(self):
@@ -832,9 +899,11 @@ def build(root, out, now=None):
         filename = root / file_path(path)
         if filename.exists():
             snapshots[path] = page_revision(filename.read_bytes())
-    pages, dates = {}, {}
+    pages, dates, feeds = {}, {}, {}
     for lang in LANG:
-        group, changed = Guide(catalogue, lang, template, snapshots).generate()
+        guide = Guide(catalogue, lang, template, snapshots)
+        feeds[FEEDS[lang]] = guide.feed()
+        group, changed = guide.generate()
         pages.update(group)
         dates.update(changed)
     if out != source:
@@ -866,13 +935,13 @@ def build(root, out, now=None):
         target = out / url.lstrip('/') / 'index.html'
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html, encoding='utf-8')
-    for url, content in maps.items():
+    for url, content in {**maps, **feeds}.items():
         (out / url.lstrip('/')).write_bytes(content)
     (out / 'robots.txt').write_text(robots, encoding='utf-8')
     retire_pages(out, pages)
     print(f'Built {len(pages)} bilingual pages, {len(catalogue.links)} rated games, '
           f'{len(catalogue.round_links)} matchdays, {len(catalogue.by_team)} clubs. '
-          f'{len(maps)-1} sitemaps at {out}.')
+          f'{len(maps)-1} sitemaps and {len(feeds)} RSS feeds at {out}.')
     return pages
 
 

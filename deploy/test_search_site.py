@@ -102,6 +102,24 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(feed, sitemap(['/', '/en/'], {'/en/': first}))
         self.assertEqual(len(ElementTree.fromstring(feed).findall('{*}url/{*}lastmod')), 1)
 
+    def test_rss_links_are_recent_localized_and_stable(self):
+        self.game.update(capturedAt='2026-12-11T18:00:00Z', winner='should-not-leak')
+        self.index['fixtures'].append(dict(self.game, id=821, date='2026-12-14', away=1, home=2))
+        cat = Catalogue(self.index, self.teams, {})
+        for lang in ('zh', 'en'):
+            guide = Guide(cat, lang, '', {})
+            xml = guide.feed()
+            self.assertEqual(xml, guide.feed())
+            self.assertNotIn(b'should-not-leak', xml)
+            ch = ElementTree.fromstring(xml).find('channel')
+            items = ch.findall('item')
+            self.assertEqual(len(items), 2)
+            self.assertEqual(items[0].findtext('link'), BASE + '/' + lang + '/matches/malaga-vs-a-b-821/')
+            self.assertEqual(items[0].findtext('guid'), items[0].findtext('link'))
+            self.assertEqual(items[0].findtext('pubDate'), 'Fri, 11 Dec 2026 18:00:00 GMT')
+            self.assertIn('8.1/10', items[0].findtext('description'))
+            self.assertNotIn('<script', items[0].findtext('description'))
+
     def test_retire_only_unmodified_generated_pages(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

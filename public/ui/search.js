@@ -51,6 +51,8 @@
           .replace(/\/(index\.html)?$/, file ? '/index.html' : '/'));
       }
     }
+    const feed = document.getElementById('ratings-feed');
+    if (feed) feed.href = './feed-' + lang + '.xml';
     const logo = document.querySelector('a.brand');
     if (file && logo) logo.href = './index.html';
     const canonical = document.querySelector('link[rel="canonical"]');

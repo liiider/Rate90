@@ -83,6 +83,8 @@ python3 -m http.server --bind 127.0.0.1 --directory dist/search-site 8000
 
 使用自有域名时先修改 `BASE`、前端中的绝对网址和站点所有权文件。将 [站点地图索引](https://r90.liderrr.cc/sitemap-index.xml) 提交给已验证的站长平台。检查读取结果和已发现网址数，之后单独查看实际编入索引和搜索表现。
 
+[中文 RSS](https://r90.liderrr.cc/feed-zh.xml) 和 [英文 RSS](https://r90.liderrr.cc/feed-en.xml) 各提供最新 60 场已评分比赛，使用比赛页的固定地址作为标识，跟随公开数据更新。可在 RSS 阅读器中订阅，也可向支持 RSS 2.0 的搜索引擎提交近期更新。完整归档仍由站点地图索引提供。
+
 IndexNow 验证文件是公开的域名证明。通知脚本使用 Bing 的 IndexNow 免费入口，参与协议的搜索引擎会共享提交内容。正式网站发布后可运行下列检查，默认只读。首次通知使用 `--initial --send`，之后用 `--send` 仅发送内容发生变化的页面。保留 `dist/indexnow-receipt.json` 供增量比较，回执不随网站发布。HTTP 200 表示已接收，202 表示仍待验证，两者都不代表页面已收录。
 
 ```sh

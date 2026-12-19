@@ -28,7 +28,7 @@
   }
   const copy = document.querySelector('[data-share]');
   if (copy) {
-    const permalink = document.querySelector('link[rel="canonical"]').href;
+    const permalink = (document.querySelector('[data-feed-url]') || document.querySelector('link[rel="canonical"]')).href;
     copy.hidden = false;
     copy.addEventListener('click', async () => {
       const status = copy.nextElementSibling;

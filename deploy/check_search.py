@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict, deque
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
@@ -11,7 +12,7 @@ import struct
 from urllib.parse import urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
-from search_site import BASE, LANG, ROOT, localized
+from search_site import BASE, FEEDS, LANG, ROOT, localized
 
 
 class Page(HTMLParser):
@@ -81,8 +82,39 @@ def urls_in_sitemaps(out):
     return seen
 
 
+def check_feeds(out, urls):
+    both = []
+    for lang, path in FEEDS.items():
+        rss = ET.parse(out / path[1:]).getroot()
+        channel = rss.find('channel')
+        require(rss.tag == 'rss' and rss.get('version') == '2.0' and channel is not None, 'Invalid feed', path)
+        self_link = channel.find('{http://www.w3.org/2005/Atom}link')
+        require(self_link is not None and self_link.get('href') == BASE+path, 'Wrong self URL', path)
+        require(channel.findtext('title') and channel.findtext('description') and
+                channel.findtext('link') == BASE+localized('/', lang), 'Invalid feed metadata', path)
+        items = channel.findall('item')
+        prefix = BASE + '/' + lang + '/matches/'
+        count = sum(url.startswith(prefix) for url in urls)
+        require(len(items) == min(60, count), 'Wrong feed size', path)
+        links = []
+        for item in items:
+            link = item.findtext('link')
+            require(link in urls and link.startswith(prefix) and link == item.findtext('guid'),
+                    'Bad feed permalink', link)
+            require(item.findtext('title') and item.findtext('description'), 'Missing feed detail', link)
+            if item.findtext('pubDate'):
+                stamp = parsedate_to_datetime(item.findtext('pubDate'))
+                require(stamp <= datetime.now(timezone.utc), 'Future publication date', link)
+            links.append(link[len(prefix):])
+        require(len(links) == len(set(links)), 'Repeated feed item', path)
+        both.append(links)
+    require(both[0] == both[1], 'Feed translations have different matches')
+    print(f'{len(both)} valid RSS feeds with {len(both[0])} matches each.')
+
+
 def audit(out):
     urls = urls_in_sitemaps(out)
+    check_feeds(out, urls)
     require((BASE + '/sitemap-index.xml') in (out / 'robots.txt').read_text(), 'Missing sitemap declaration')
     expected = {BASE + '/' + p.relative_to(out).as_posix()[:-10] for p in out.rglob('index.html')}
     if (out / 'world-cup-2022.html').exists():
@@ -119,7 +151,7 @@ def audit(out):
             if dest_url.netloc != urlsplit(BASE).netloc:
                 continue
             target = BASE + dest_url.path
-            if tag == 'a':
+            if tag == 'a' and dest_url.path not in FEEDS.values():
                 require(target in urls, 'Unlisted internal link', href, 'on', url)
                 if not dest_url.query:
                     edges[url].add(target)
@@ -127,6 +159,9 @@ def audit(out):
                 files.add(dest_url.path)
         if path == '/world-cup-2022.html':
             continue
+        if path in ('/', '/en/') or path.endswith(('/last-night/', '/weekend/', '/today/', '/method/')):
+            lang = 'en' if path.startswith('/en/') else 'zh'
+            require(('link', BASE + FEEDS[lang]) in page.urls, 'Missing RSS discovery', url)
         require(data['lang'] == [LANG['en' if path.startswith('/en/') else 'zh']], 'Wrong language', url)
         for tag, lang in [('zh-Hans', 'zh'), ('en', 'en'), ('x-default', 'zh')]:
             other = BASE + localized(path, lang)
