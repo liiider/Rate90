@@ -14,7 +14,17 @@
   const match = (id, lang) => guide('matches', id, lang);
 
   function linkCards(root, lang) {
-    if (!routes.matches || file) return;
+    if (!routes.matches) return;
+    const controls = root.querySelector('[data-focus] .dock-controls');
+    const night = document.querySelector('#replay-guides a[href*="/last-night/"]');
+    if (controls && night && !controls.querySelector('.night-shortcut')) {
+      const link = document.createElement('a');
+      link.className = 'night-shortcut';
+      link.href = night.href;
+      link.textContent = lang === 'en' ? 'Last night →' : '昨晚回看 →';
+      controls.append(link);
+    }
+    if (file) return;
     for (const button of root.querySelectorAll('button[data-act="details"]')) {
       const url = match(button.dataset.val, lang);
       if (!url) continue;

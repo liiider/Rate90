@@ -8,7 +8,7 @@ import unittest
 from xml.etree import ElementTree
 
 from search_site import (BASE, CHINA, UTC, Catalogue, Guide, attrs_json, change_date,
-                         localized, retire_pages, section, sitemap, today_fixtures, valid_radar)
+                         last_night, localized, retire_pages, section, sitemap, today_fixtures, valid_radar)
 
 
 class SearchTest(unittest.TestCase):
@@ -49,6 +49,21 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(cat.friday.isoformat(), '2026-12-11')
         self.assertFalse(valid_radar({'radar': [99, 10, 20, True, 5, 4]}))
         self.assertFalse(valid_radar({'radar': [99, 10, 20, 101, 5, 4]}))
+
+    def test_overnight_window_joins_both_dates_without_showing_future_games(self):
+        fixtures = self.index['fixtures']
+        for i, (day, clock) in enumerate([('17','17:59'), ('17','18:00'), ('18','01:30'),
+                                           ('18','09:59'), ('18','10:00'), ('18','18:30')]):
+            fixtures.append(dict(self.game, id=100+i, date='2026-12-'+day, time=clock))
+        cat = Catalogue(self.index, self.teams, {})
+        start, end, rows, current = last_night(cat)
+        self.assertTrue(current)
+        self.assertEqual(end-start, timedelta(hours=16))
+        self.assertEqual([m['id'] for m in rows], ['103','102','101'])
+        cat.now = self.now + timedelta(days=3)
+        start, end, rows, current = last_night(cat)
+        self.assertFalse(current)
+        self.assertEqual([m['id'] for m in rows], ['105'])
 
     def test_pairing_and_public_match_content(self):
         self.game['winner'] = 'do-not-expose'

@@ -520,10 +520,29 @@
     document.title = state.route.league === 'all'
       ? (state.lang === 'en' ? 'Best Football Matches to Watch · Spoiler-Free Ratings | Rate90' : '足球比赛回看推荐 · 无剧透观赏评分 | Rate90')
       : (state.lang === 'en' ? leagueShort(state.route.league) + ' Match Replays | Rate90' : leagueShort(state.route.league) + '比赛回看推荐 | Rate90');
-    if (state.route.future && !state.catalog.prematch && !state.previewLoading && !state.previewError) {
-      state.previewLoading=true;
-      window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data=>{state.catalog.prematch=data;})
-        .catch(()=>{state.previewError=true;}).finally(()=>{state.previewLoading=false;if(state.route.future) render();});
+    // Fixtures and the date picker use the upcoming feed. The highlights
+    // homepage only needs completed games. Player names load with loadFacts().
+    if ((state.catalog.prematchFile || state.route.future) && !state.catalog.prematch &&
+        !state.previewLoading && !state.previewError) {
+      state.previewLoading = true;
+      window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data => {
+        state.catalog.prematch = data;
+      }).catch(() => {
+        state.previewError = true;
+      }).finally(() => {
+        state.previewLoading = false;
+        if (!viewEl.isConnected || !window.document || state.route.tab !== 'matches') return;
+        const openCalendar = $('cal-popover');
+        if (openCalendar && !openCalendar.hidden && openCalendar.dataset.ym) {
+          const [year, month] = openCalendar.dataset.ym.split('-').map(Number);
+          renderCalendar(year, month);
+        } else {
+          const menu = $('round-popover');
+          const reopen = menu && !menu.hidden;
+          render();
+          if (reopen) toggleRoundMenu();
+        }
+      });
     }
     viewEl.innerHTML = roundView(state);
     if (motion) animateSwap(viewEl, motion);
@@ -1301,18 +1320,6 @@
   try {
     state.catalog = await loadCatalog();
     restoreRoute(true);
-    loadPlayersZh().then(loaded => {
-      if (loaded && modal?.type === 'details' && state.details.has(modal.id)) {
-        refreshFacts(modal.id);
-      }
-    });
-    if (state.catalog.prematchFile && !state.catalog.prematch && !state.previewLoading) {
-      state.previewLoading = true;
-      window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data => {
-        state.catalog.prematch = data;
-        if (state.route.tab === 'matches') render();
-      }).catch(() => {}).finally(() => { state.previewLoading = false; });
-    }
   } catch {
     const preview = $('view').querySelector('.g-preview');
     if (preview) {

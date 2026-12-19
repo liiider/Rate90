@@ -20,7 +20,7 @@ from search_site import BASE, ROOT
 HOST = urlsplit(BASE).hostname
 KEY = '711bd4aa13e29c8a58d57b13db9b2d79'
 KEY_URL = BASE + '/' + KEY + '.txt'
-ENDPOINT = 'https://api.indexnow.org/indexnow'
+ENDPOINT = 'https://www.bing.com/indexnow'
 HEADERS = {'User-Agent': 'Rate90-Sitemap-Check/1.0', 'Cache-Control': 'no-cache'}
 
 
@@ -95,7 +95,9 @@ def main():
         return
     if len(changed) > 10000:
         parser.error('More than 10,000 changes. Split the submission before sending.')
-    body = json.dumps({'host': HOST, 'key': KEY, 'keyLocation': KEY_URL, 'urlList': changed}).encode()
+    # The key is at the standard root location /{key}.txt. A custom
+    # keyLocation is only needed for proofs hosted elsewhere.
+    body = json.dumps({'host': HOST, 'key': KEY, 'urlList': changed}, separators=(',', ':')).encode()
     req = Request(ENDPOINT, data=body, headers={**HEADERS, 'Content-Type': 'application/json; charset=utf-8'})
     try:
         with urlopen(req, timeout=45) as response:
@@ -104,6 +106,9 @@ def main():
                 raise RuntimeError(f'Unexpected IndexNow response {status}')
             record = {'submittedAt': datetime.now(timezone.utc).isoformat(), 'status': status,
                       'endpoint': ENDPOINT, 'submitted': len(changed), 'submittedUrls': changed, 'pages': pages}
+            reference = re.search('Ref A: ([0-9A-F]+)', response.headers.get('X-MSEdge-Ref', ''))
+            if reference:
+                record['requestId'] = reference[1]
             print(status, 'received' if status == 200 else 'received, key validation pending', flush=True)
     except HTTPError as exc:
         raise RuntimeError(f'IndexNow HTTP {exc.code}, receipt not updated') from exc

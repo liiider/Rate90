@@ -161,6 +161,27 @@ class Catalogue:
         self.weekend = [m for m in weekends if self.friday <= m['at'].date() <= self.friday + timedelta(days=2)]
 
 
+def last_night(catalogue):
+    """Return the latest completed 18:00–10:00 Beijing window with real ratings."""
+    now = catalogue.now.astimezone(CHINA)
+    cutoff = now.replace(hour=10, minute=0, second=0, microsecond=0)
+    if cutoff > now:
+        cutoff -= timedelta(days=1)
+    nights = defaultdict(list)
+    for game in catalogue.matches:
+        kickoff = game['at'].astimezone(CHINA)
+        if not game.get('time') or game['id'] not in catalogue.links or 10 <= kickoff.hour < 18:
+            continue
+        end = kickoff.replace(hour=10, minute=0, second=0, microsecond=0)
+        if kickoff.hour >= 18:
+            end += timedelta(days=1)
+        if end <= cutoff:
+            nights[end].append(game)
+    end = max(nights, default=cutoff)
+    rows = ranking(nights[end])
+    return end - timedelta(hours=16), end, rows, bool(rows) and end == cutoff
+
+
 class Guide:
     def __init__(self, catalogue, lang, source, revisions):
         self.c, self.lang, self.source, self.revisions = catalogue, lang, source, revisions
@@ -413,7 +434,59 @@ class Guide:
         date = self.t('最近七天', 'Last 7 days') if self.c.recent else self.t('赛季精选', 'Season picks')
         intro = self.title_block(label, message, f'{date} · {self.c.season} · {self.day(self.c.as_of)}')
         more = self.app(self.t('浏览全部赛程', 'Browse all fixtures'), view='matches') if self.en else ''
-        self.add(title, about, intro + self.cards(rows) + more, games=rows, modified=change_date(rows))
+        self.add(title, about, intro + self.night_link() + self.cards(rows) + more, games=rows, modified=change_date(rows))
+
+    def night_link(self):
+        label = self.t('昨晚哪场球值得补？', 'Which game from last night is worth watching?')
+        return self.link(self.local('/en/last-night/'), label + ' →', 'g-text g-night-link')
+
+    def night_page(self):
+        self.path = self.local('/en/last-night/')
+        start, end, rows, latest = last_night(self.c)
+        def span(dt):
+            local = dt.astimezone(self.zone)
+            return f'{self.day(local, False)} {local:%H:%M}'
+        window = span(start) + ' – ' + span(end) + self.t(' 北京时间', ' UTC')
+        night = self.t('昨晚', 'last night') if latest else self.t('最近比赛夜', 'the latest match night')
+        title = self.t(f'{night}足球回看推荐｜哪些比赛值得补全场？',
+                       'Best Football Matches From Last Night – No Spoilers' if latest else 'Football Replays From the Latest Match Night')
+        h1 = self.t('昨晚哪场球值得补？' if latest else '最近一个比赛夜，先看哪场？',
+                    f'What to watch from {night}')
+        if rows:
+            lead = rows[0]
+            desc = self.t(f'{self.day(start)}晚间起的 {len(rows)} 场足球比赛，{self.duel(lead)}观赏分 {lead["rating"]:.1f}。比较悬念、攻防往返和节奏，选全场或集锦，不显示比分。',
+                          f'Find the best football replays from {self.day(start)}. {self.duel(lead)} rated {lead["rating"]:.1f}/10. Compare suspense, tempo and end-to-end play without scores.')
+        else:
+            desc = self.t('按北京时间整理前一晚到次日上午的赛后评分，比较比赛的悬念、攻防往返和节奏，决定回看全场还是集锦。',
+                          'Compare last night’s football replays by suspense, tempo and end-to-end play without seeing the scores.')
+        body = self.title_block(h1, self.summary(rows), window)
+        if not latest:
+            body += '<p class="g-note">' + self.t('昨晚还没有符合条件的评分。上方日期对应最近一次有评分的比赛夜。' if rows else '暂时没有夜间评分，可以先查最近的周末推荐。',
+                'No new ratings for last night yet. These are the latest available picks.' if rows else 'No nighttime ratings yet. Try the weekend picks.') + '</p>'
+        if len(rows) >= 2:
+            body += self.heading(self.t('按口味挑一场', 'Pick a game by style'),
+                                 self.t('单项满分 100', 'Each measure out of 100'))
+            body += '<div class="g-night-picks">'
+            for i, zh, en in [(2, '想看悬念', 'Suspense'), (3, '想看对攻', 'End-to-end play'), (4, '喜欢快节奏', 'Tempo')]:
+                best = max(rows, key=lambda m: m['radar'][i])
+                value = best['radar'][i]
+                average = mean(m['radar'][i] for m in rows)
+                detail = self.t(f'当晚平均 {average:.1f}', f'Night average {average:.1f}')
+                card = (f'<span>{self.t(zh, en)}<b>{value:g}</b></span>'
+                        f'<strong>{escape(self.duel(best))}</strong><small>{detail}</small>')
+                body += self.link(self.match_path(best), card)
+            body += '</div>'
+            body += '<p class="g-note">' + self.t('每项选出单项得分最高的比赛，同分时优先看总观赏分。三项可以指向同一场。', 'Each pick leads that measure. The overall rating breaks ties, and one match can lead several measures.') + '</p>'
+        if rows:
+            body += self.heading(self.t('当晚全部比赛', 'All rated matches'), self.t('按观赏分排序', 'Highest rated first'))
+            body += self.cards(rows, len(rows))
+        body += self.heading(self.t('换个时间看球', 'More ways to choose'))
+        body += '<nav class="g-chips">' + ''.join(
+            self.link(self.local('/en/' + tail + '/'), self.t(zh, en))
+            for tail, zh, en in [('today', '今日赛程', 'Today’s fixtures'), ('weekend', '周末推荐', 'Weekend picks'),
+                                 ('method', '六维评分方法', 'How we rate')]) + '</nav>'
+        self.add(title, desc, body, crumbs=[(self.t('昨晚的球', 'Last night'), self.path)], games=rows,
+                 modified=change_date(rows))
 
     def weekend_page(self):
         self.path = self.local('/en/weekend/')
@@ -426,7 +499,7 @@ class Guide:
         body = self.title_block(h1, self.summary(rows), span)
         if not self.en:
             body += '<p class="g-note">按世界时周五至周日选场，以下开球日期均为北京时间。</p>'
-        body += self.cards(rows, 50)
+        body += self.night_link() + self.cards(rows, 50)
         self.add(title, desc, body, crumbs=[(h1, self.path)], games=rows[:50], modified=change_date(rows))
 
     def today_page(self):
@@ -443,6 +516,7 @@ class Guide:
         intro = self.t('按开球时间选比赛。赛前看点会标注来源，赛后观赏分在数据齐全后更新。',
                        'Choose a kick-off or catch up on a replay. Pre-match notes are labelled separately from ratings after the game.')
         body = self.title_block(h1, intro, f'{self.day(day)} · {zone}')
+        body += self.night_link()
         body += self.heading(self.t('待开赛', 'Upcoming matches'), zone)
         if not games:
             body += '<p class="g-note">' + self.t('本次更新中没有今天尚未开球的比赛。', 'No further kick-offs for this date in the published schedule.') + '</p>'
@@ -691,6 +765,7 @@ class Guide:
     def generate(self):
         self.home_page()
         self.weekend_page()
+        self.night_page()
         self.today_page()
         self.rankings_page()
         self.method_page()
@@ -774,7 +849,7 @@ def build(root, out, now=None):
         # An offline snapshot can lag the checked-in English catalogue.
         # Keep the live receipt intact when the input set is consistent.
         existing = {p for p in pages if p == '/' or (p.startswith('/en/') and
-                    '/matches/' not in p and '/matchday-' not in p and p != '/en/method/')}
+                    '/matches/' not in p and '/matchday-' not in p and p not in ('/en/method/', '/en/last-night/'))}
         base_map = sitemap(existing, {})
     maps = {'/sitemap.xml': base_map}
     groups = defaultdict(list)

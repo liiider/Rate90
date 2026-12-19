@@ -442,6 +442,18 @@ test('upcoming picks distinguish an empty selection, an unassessed date and a le
   assert.equal(render('pl').querySelector('.pick-reason').textContent,'Both sides create late chances.');
 });
 
+test('highlights keep lineups and the upcoming feed off the initial load', async t => {
+  const {document,window,loaded}=await openApp(t,home);
+  const data=await window.Rate90.catalog.loadCatalog();
+  assert.ok(!loaded.includes('ui/data/players-zh.js'));
+  assert.ok(!loaded.some(name=>name.startsWith('ui/data/prematch-')));
+  if (!data.prematchFile) return;
+  action(document,'nav','matches').click();
+  await until(()=>loaded.includes('ui/data/'+data.prematchFile+'.js'),'Opening fixtures should load the upcoming feed');
+  assert.equal(loaded.filter(name=>name.startsWith('ui/data/prematch-')).length,1);
+  assert.ok(!loaded.includes('ui/data/players-zh.js'));
+});
+
 test('focus homepage supports periods, copy, league shortcuts, logo and shared match closure',async t=>{
   const {window,document}=await openApp(t,home);
   assert.ok(document.querySelector('.focus-hero'));

@@ -23,9 +23,9 @@ Rate90 helps football fans discover which matches are worth watching without spo
 
 ## 按观赛时间选场 / Find a match
 
-想知道昨晚哪场球值得补？先看[周末回看推荐](https://r90.liderrr.cc/zh/weekend/)，再按[英超](https://r90.liderrr.cc/zh/leagues/premier-league/)或[欧冠](https://r90.liderrr.cc/zh/leagues/champions-league/)查找轮次。想看直播可以从[今日赛程](https://r90.liderrr.cc/zh/today/)开始。
+想知道[昨晚哪场球值得补](https://r90.liderrr.cc/zh/last-night/)？也可以看[周末回看推荐](https://r90.liderrr.cc/zh/weekend/)，再按[英超](https://r90.liderrr.cc/zh/leagues/premier-league/)或[欧冠](https://r90.liderrr.cc/zh/leagues/champions-league/)查找轮次。想看直播可以从[今日赛程](https://r90.liderrr.cc/zh/today/)开始。
 
-Start with the [best weekend replays](https://r90.liderrr.cc/en/weekend/) or [today’s fixtures](https://r90.liderrr.cc/en/today/). Browse [team rankings](https://r90.liderrr.cc/en/rankings/) and see [how the six ratings work](https://r90.liderrr.cc/en/method/). Rate90 helps you select a match without revealing the result. It does not host video.
+Compare [last night’s matches](https://r90.liderrr.cc/en/last-night/), the [best weekend replays](https://r90.liderrr.cc/en/weekend/) or [today’s fixtures](https://r90.liderrr.cc/en/today/). Browse [team rankings](https://r90.liderrr.cc/en/rankings/) and see [how the six ratings work](https://r90.liderrr.cc/en/method/). Rate90 helps you select a match without revealing the result. It does not host video.
 
 ## 本地预览 / Quick start
 
