@@ -130,6 +130,7 @@
 .g-bar b {display:block;height:100%;border-radius:inherit;background:var(--brand)}
 .g-bar i {position:absolute;height:15px;top:-4px;background:var(--ink);width:2px;box-shadow:0 0 0 1px var(--surface)}
 .g-reading {max-width:76ch}
+.g-feed-address {font-size:.93em;overflow-wrap:anywhere;user-select:all}
 .g-reading h2 {margin:24px 0 10px}
 .g-reading dl {margin-top:18px}
 .g-reading dl>div {padding:13px 0;border-bottom:1px solid var(--line)}
@@ -253,4 +254,30 @@
 @media(max-width:600px) {
   .is-focus-home [data-focus] .dock-controls:has(.night-shortcut) {width:100%;justify-content:space-between}
   .night-shortcut {padding:0 2px}
+}
+
+/* Seasonal comparison is a complete, sorted list even without JavaScript. */
+.g-sort {display:flex;align-items:center;gap:12px;color:var(--ink-2);font-size:14px}
+.g-sort select {border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit;font-weight:600;padding:8px 10px;background:var(--surface);cursor:pointer}
+.g-comparison {list-style:none;padding:0;margin-top:10px}
+.g-comparison li {display:grid;grid-template-columns:1fr 1.2fr 1.7fr;align-items:center;gap:5%;padding:15px 0;border-bottom:1px solid var(--line)}
+.g-comparison li>div {display:grid;gap:4px}
+.g-comparison .g-comp {display:flex;min-height:26px;color:var(--ink);font-weight:660}
+.g-comparison .g-comp img {display:block;width:22px;height:22px;object-fit:contain}
+.g-comparison a {font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.g-comparison a:hover {color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+.g-comparison small,.g-update {font-size:13px;color:var(--ink-2)}
+.g-gauge strong {color:var(--brand);font-size:19px;font-weight:660;letter-spacing:-.015em}
+.g-gauge span,.g-gauge i {height:7px;display:block;border-radius:8px}
+.g-gauge span {background:var(--line)}
+.g-gauge i {background:var(--brand)}
+.g-update:not(:empty) {display:block;margin-top:12px}
+#top-picks {scroll-margin-top:12px}
+@media(max-width:700px){
+  .g-comparison li {grid-template-columns:1.5fr 1fr;gap:10px 12px}
+  .g-comparison li>div:last-child {grid-column:1/-1;display:flex;align-items:baseline;gap:8px}
+  .g-comparison li>div:last-child small {flex:none}
+  .g-comparison a {font-size:14px}
+  .g-comparison small {font-size:12px}
+  .g-gauge strong {font-size:17px}
 }

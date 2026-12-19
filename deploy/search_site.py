@@ -115,6 +115,22 @@ def brand():
     return '<span class="g-mark" aria-hidden="true">90</span><span>Rate<b>90</b></span>'
 
 
+def small_badges(ui):
+    """Use a thumbnail only while the corresponding original still matches."""
+    files = {}
+    for folder in ('crests', 'leagues'):
+        for source in sorted((ui / folder).glob('*')):
+            if folder == 'crests' and not re.fullmatch(r'\d+\.(png|webp)', source.name):
+                continue
+            if folder == 'leagues' and source.name not in ('ll.svg', 'l1.png'):
+                continue
+            revision = sha256(source.read_bytes()).hexdigest()[:12]
+            thumb = f'{source.stem}-{revision}.webp'
+            if (ui / 'small' / thumb).is_file():
+                files[f'{folder}/{source.name}'] = 'small/' + thumb
+    return files
+
+
 def badge(src, size=24, lazy=False):
     loading = ' loading="lazy"' if lazy else ''
     return f'<img src="{escape(src)}" width="{size}" height="{size}" alt=""{loading} decoding="async">'
@@ -142,7 +158,8 @@ def spectrum(values, label, axes):
 class Catalogue:
     """Only scored matches with known clubs are candidates for permanent links."""
 
-    def __init__(self, index, team_rows, prematch, now=None):
+    def __init__(self, index, team_rows, prematch, now=None, *, badges=None):
+        self.badges = badges or {}
         self.as_of, self.season, matches = rated_season(index)
         self.now = now or self.as_of
         self.teams = {str(t['id']): t for t in team_rows if t.get('id') and t.get('en')}
@@ -228,13 +245,17 @@ class Guide:
         crest = self.c.teams.get(str(key), {}).get('crest') or ''
         if not re.fullmatch(r'[a-zA-Z0-9_-]+\.(?:png|svg|webp|jpg)', crest):
             return ''
-        return badge(relative(self.path, '/ui/crests/' + crest), size, lazy)
+        asset = 'crests/' + crest
+        if size <= 38:
+            asset = self.c.badges.get(asset, asset)
+        return badge(relative(self.path, '/ui/' + asset), size, lazy)
 
     def league(self, code):
         return self.t(COMPETITIONS[code], LEAGUES[code][0])
 
     def icon(self, code, size=22):
-        return badge(relative(self.path, '/ui/leagues/' + LEAGUES[code][2]), size)
+        asset = 'leagues/' + LEAGUES[code][2]
+        return badge(relative(self.path, '/ui/' + self.c.badges.get(asset, asset)), size)
 
     def day(self, dt, year=True):
         d = dt.astimezone(self.zone) if isinstance(dt, datetime) else dt
@@ -422,6 +443,7 @@ class Guide:
             markup = markup.replace('id="replay-guides" hidden>', 'id="replay-guides">')
             markup = section(markup, 'search-preview', f'<div class="g-preview">{body}</div>')
             routes = {'matches': self.c.links,
+                      'badges': self.c.badges,
                       'teams': {k: value.split('/teams/')[1].strip('/') for k, value in self.c.club_links.items()},
                       'leagues': {k: LEAGUES[k][1] for k in self.c.by_league},
                       'rounds': {f'{code}/{rnd}': dest.removeprefix('/en/') for (code, rnd), dest in self.c.round_links.items()}}
@@ -493,7 +515,7 @@ class Guide:
                          'Choose a full replay or highlights without seeing the score. Each rating measures how entertaining the match was.')
         date = self.t('最近七天', 'Last 7 days') if self.c.recent else self.t('赛季精选', 'Season picks')
         intro = self.title_block(label, message, f'{date} · {self.c.season} · {self.day(self.c.as_of)}')
-        more = self.app(self.t('浏览全部赛程', 'Browse all fixtures'), view='matches') if self.en else ''
+        more = ('<div class="g-actions">' + self.season_link() + self.app('Browse all fixtures', view='matches') + '</div>') if self.en else ''
         self.add(title, about, intro + self.night_link() + self.cards(rows) + more, games=rows, modified=change_date(rows))
 
     def night_link(self):
@@ -548,6 +570,78 @@ class Guide:
         self.add(title, desc, body, crumbs=[(self.t('昨晚的球', 'Last night'), self.path)], games=rows,
                  modified=change_date(rows))
 
+    def season_link(self):
+        label = self.t('本赛季最精彩的比赛', 'Best matches of the season')
+        return self.link(self.local('/en/best-matches/'), label + ' →', 'g-text')
+
+    def season_page(self):
+        self.path = self.local('/en/best-matches/')
+        season = self.c.season
+        rows = ranking([m for m in self.c.matches if m['id'] in self.c.links])
+        picks = rows[:10]
+        label = self.t('赛季精选', 'Season picks')
+        title = self.t(f'{season} 赛季最精彩的足球比赛｜无剧透回看榜',
+                       f'Best Football Matches of {season} – No Spoilers')
+        h1 = self.t(f'{season} 赛季回看榜',
+                    f'Best football matches of the {season} season')
+        total = len(rows)
+        full = sum(m['rating'] >= 8 for m in rows)
+        desc = self.t(f'欧冠与五大联赛已评 {total} 场，其中 {full} 场达到全场推荐标准。查看赛季回看榜，按全场推荐占比、悬念、对攻或节奏比较各项赛事，不显示赛果。',
+                      f'{full} of {total} games rated 8.0 or higher. Find top replays from the Champions League and Europe’s top five leagues. Compare suspense, tempo and more without scores.')
+        through = self.day(max(m['at'] for m in rows)) if rows else self.day(self.c.as_of)
+        lead = self.t(f'只补一场？推荐{self.duel(rows[0])}，观赏分 {rows[0]["rating"]:.1f}/10。',
+                      f'Time for one replay? Start with {self.duel(rows[0])} at {rows[0]["rating"]:.1f}/10. ') if rows else ''
+        intro = lead + self.t(f'在已评的 {total} 场比赛中，{full} 场达到 8.0 分，值得看全场。全页隐藏赛果。',
+                              f'{full} of {total} games met our 8.0 threshold for a full replay. No scores or results.')
+        stamp = self.t(f'欧冠与五大联赛 · 比赛日期截至 {through}', f'Champions League & top five leagues · Through {through}')
+        body = self.title_block(h1, intro, stamp)
+        if len(rows) > 1:
+            body += '<nav class="g-chips">' + self.link(self.local('/en/rankings/'), self.t('球队观赏榜', 'Team rankings'))
+            body += self.link(self.local('/en/method/'), self.t('评分方法', 'How we rate'))
+            body += '<a href="#top-picks">' + self.t('跳到赛季回看榜', 'Jump to top replays') + '</a></nav>'
+        body += self.heading(self.t('哪项赛事更值得看全场？', 'How do the competitions compare?'))
+        measures = [('全场推荐占比', 'Full-match share'), ('平均观赏分', 'Mean rating'),
+                    ('平均悬念', 'Suspense'), ('平均攻防往返', 'End-to-end play'), ('平均节奏', 'Tempo')]
+        body += ('<label class="g-sort" hidden>' + self.t('比较指标', 'Compare by')
+                 + '<select data-compare aria-controls="league-rates">'
+                 + ''.join(f'<option value="{i}">{self.t(*terms)}</option>' for i, terms in enumerate(measures))
+                 + '</select></label>')
+        stats = []
+        for code in LEAGUES:
+            group = [m for m in rows if m['league'] == code]
+            if not group:
+                continue
+            hits = sum(m['rating'] >= 8 for m in group)
+            metrics = [100 * hits / len(group), mean(m['rating'] for m in group)]
+            metrics.extend(mean(m['radar'][i] for m in group) for i in (2, 3, 4))
+            stats.append((code, group, hits, metrics))
+        stats.sort(key=lambda item: (-item[3][0], -item[3][1]))
+        body += '<ol class="g-comparison" id="league-rates">'
+        for code, group, hits, metrics in stats:
+            name = self.league(code)
+            champ = group[0]
+            link = self.link(self.local(league_url(code)), self.icon(code, 22) + escape(name), 'g-comp')
+            count = self.t(f'{len(group)} 场中 {hits} 场推荐全场', f'{hits} of {len(group)} worth a full replay')
+            best = self.link(self.match_path(champ), escape(self.duel(champ)) + f' · {champ["rating"]:.1f}')
+            body += (f'<li data-values="{escape(attrs_json([round(v, 6) for v in metrics]))}">'
+                     f'<div>{link}<small>{count}</small></div>'
+                     f'<div class="g-gauge"><strong>{metrics[0]:.1f}%</strong>'
+                     f'<span aria-hidden="true"><i style="width:{metrics[0]:.3f}%"></i></span></div>'
+                     f'<div><small>{self.t("赛事最高分", "Top replay")}</small>{best}</div></li>')
+        body += '</ol><span class="g-update" role="status"></span>'
+        body += '<p class="g-note">' + self.t(
+            '全场推荐占比按观赏分达到 8.0 的场数除以已评分场数计算。仅统计六项数据完整的比赛，样本量和赛制不同，排名会随赛季变化。',
+            'Full-match share is the percentage rated 8.0 or higher. Only games with all six measures count. Sample sizes and formats differ, and rankings will change as the season unfolds.') + '</p>'
+        body += '<section id="top-picks">' + self.heading(
+            self.t(f'赛季回看榜 · 前 {len(picks)} 场' if picks else '赛季回看榜', 'Top replays of the season'),
+            self.t('观赏分相同时，近期比赛优先', 'Higher ratings first, then most recent'))
+        body += self.cards(picks) + '</section>'
+        body += ('<div class="g-actions"><button type="button" data-share hidden>'
+                 + self.t('复制赛季回看榜链接', 'Copy season guide link')
+                 + '</button><span class="g-copied" role="status"></span>' + self.night_link() + '</div>')
+        self.add(title, desc, body, games=picks, crumbs=[(label, self.path)], modified=change_date(rows))
+
+
     def weekend_page(self):
         self.path = self.local('/en/weekend/')
         rows = ranking(self.c.weekend)
@@ -559,7 +653,7 @@ class Guide:
         body = self.title_block(h1, self.summary(rows), span)
         if not self.en:
             body += '<p class="g-note">按世界时周五至周日选场，以下开球日期均为北京时间。</p>'
-        body += self.night_link() + self.cards(rows, 50)
+        body += self.night_link() + self.cards(rows, 50) + self.season_link()
         self.add(title, desc, body, crumbs=[(h1, self.path)], games=rows[:50], modified=change_date(rows))
 
     def today_page(self):
@@ -685,6 +779,7 @@ class Guide:
         desc = self.t('按观赏分达到 8.0 的比赛占比排序，占比相同时比较平均分。每队至少需要 5 场已评分的联赛比赛。点击球队可查看本赛季回看推荐。',
                       'Teams are ranked by their share of matches rated 8.0 or higher, then by average rating. Each team needs at least five rated league games.')
         body = self.title_block(h1, desc, self.t(f'{season} 赛季', f'{season} season'))
+        body += self.season_link()
         for code in DOMESTIC:
             if not self.c.by_league.get(code):
                 continue
@@ -824,7 +919,9 @@ class Guide:
         body += '<section class="g-reading" id="subscribe"><h2>' + self.t('怎样订阅最新观赏分？', 'Subscribe to new ratings') + '</h2>'
         body += '<p>' + self.t('把下方网址添加到 RSS 阅读器，就能收到最新 60 场已评分比赛的选场建议。订阅里没有比分、胜负和赛后新闻。',
                                'Add this URL to an RSS reader for the 60 latest rated matches, with replay tips and no scores or results.') + '</p>'
-        body += (f'<p><a data-feed-url href="{address}">{address}</a></p><div class="g-actions">'
+        feed_label = self.t('打开中文观赏分 RSS 订阅源', 'Open the English ratings RSS feed')
+        body += (f'<p><a data-feed-url href="{address}">{feed_label}</a><br>'
+                 f'<code class="g-feed-address">{address}</code></p><div class="g-actions">'
                  '<button type="button" data-share hidden>' + self.t('复制订阅地址', 'Copy feed URL')
                  + '</button><span role="status"></span></div></section>')
         self.add(title, desc, body, kind='AboutPage', crumbs=[(self.t('评分方法', 'How we rate'), self.path)])
@@ -833,6 +930,7 @@ class Guide:
         self.home_page()
         self.weekend_page()
         self.night_page()
+        self.season_page()
         self.today_page()
         self.rankings_page()
         self.method_page()
@@ -884,7 +982,7 @@ def build(root, out, now=None):
         if not re.fullmatch(r'prematch-[a-f0-9]{20}', index['prematchFile']):
             raise ValueError('Invalid preview asset')
         prematch = read_asset(data / (index['prematchFile'] + '.js'))
-    catalogue = Catalogue(index, read_asset(data / 'teams.js'), prematch, now)
+    catalogue = Catalogue(index, read_asset(data / 'teams.js'), prematch, now, badges=small_badges(source / 'ui'))
     if not catalogue.matches:
         raise ValueError('No valid rated fixtures. Refusing to replace the published site.')
     template = (source / 'index.html').read_text(encoding='utf-8')
@@ -918,7 +1016,7 @@ def build(root, out, now=None):
         # An offline snapshot can lag the checked-in English catalogue.
         # Keep the live receipt intact when the input set is consistent.
         existing = {p for p in pages if p == '/' or (p.startswith('/en/') and
-                    '/matches/' not in p and '/matchday-' not in p and p not in ('/en/method/', '/en/last-night/'))}
+                    '/matches/' not in p and '/matchday-' not in p and p not in ('/en/method/', '/en/last-night/', '/en/best-matches/'))}
         base_map = sitemap(existing, {})
     maps = {'/sitemap.xml': base_map}
     groups = defaultdict(list)

@@ -85,7 +85,9 @@ python3 -m http.server --bind 127.0.0.1 --directory dist/search-site 8000
 
 [中文 RSS](https://r90.liderrr.cc/feed-zh.xml) 和 [英文 RSS](https://r90.liderrr.cc/feed-en.xml) 各提供最新 60 场已评分比赛，使用比赛页的固定地址作为标识，跟随公开数据更新。可在 RSS 阅读器中订阅，也可向支持 RSS 2.0 的搜索引擎提交近期更新。完整归档仍由站点地图索引提供。
 
-IndexNow 验证文件是公开的域名证明。通知脚本使用 Bing 的 IndexNow 免费入口，参与协议的搜索引擎会共享提交内容。正式网站发布后可运行下列检查，默认只读。首次通知使用 `--initial --send`，之后用 `--send` 仅发送内容发生变化的页面。保留 `dist/indexnow-receipt.json` 供增量比较，回执不随网站发布。HTTP 200 表示已接收，202 表示仍待验证，两者都不代表页面已收录。
+[赛季榜](https://r90.liderrr.cc/zh/best-matches/)按六维齐全的完赛样本比较全场推荐占比。列表和导航优先使用小尺寸图标。原图变更后旧缩略图会自动停用，仍可使用原图。可在安装了 libwebp 的本地运行 `node scripts/build-badges.mjs` 更新缩略图，再将 `public/ui/small/` 中新生成的 WebP 随源图一起发布。线上构建和采集端均无需安装 libwebp。
+
+IndexNow 验证文件是公开的域名证明。通知脚本使用 Bing 的 IndexNow 免费入口，参与协议的搜索引擎会共享提交内容。正式网站发布后可运行下列检查，默认只读。脚本会核对正式域名上的地图和样本页面，确保与待提交版本一致。用标题、摘要和主体文本识别更新，换图或样式变化不会单独触发提交。旧版按文件字节生成的回执需要通过 `--previous-build 旧版站点目录` 一次性校验迁移。首次通知使用 `--initial --send`，之后用 `--send` 仅发送内容发生变化的页面。保留 `dist/indexnow-receipt.json` 供增量比较，回执不随网站发布。HTTP 200 表示已接收，202 表示仍待验证，两者都不代表页面已收录。
 
 ```sh
 python3 deploy/submit_indexnow.py

@@ -12,6 +12,7 @@
       ? './' + lang + '/' + kind + '/' + slug + '/' + (file ? 'index.html' : '') : '';
   }
   const match = (id, lang) => guide('matches', id, lang);
+  const badge = path => routes.badges?.[path] || path;
 
   function linkCards(root, lang) {
     if (!routes.matches) return;
@@ -77,5 +78,5 @@
       a.href = new URL(!tail && locale === 'zh' ? './' : './' + locale + '/' + tail, base).href;
     }
   }
-  window.Rate90.search = {match, title, sync, linkCards};
+  window.Rate90.search = {badge, match, title, sync, linkCards};
 })();

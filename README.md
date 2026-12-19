@@ -27,6 +27,8 @@ Rate90 helps football fans discover which matches are worth watching without spo
 
 Compare [last night’s matches](https://r90.liderrr.cc/en/last-night/), the [best weekend replays](https://r90.liderrr.cc/en/weekend/) or [today’s fixtures](https://r90.liderrr.cc/en/today/). Browse [team rankings](https://r90.liderrr.cc/en/rankings/) and see [how the six ratings work](https://r90.liderrr.cc/en/method/). Rate90 helps you select a match without revealing the result. It does not host video.
 
+[赛季回看榜](https://r90.liderrr.cc/zh/best-matches/)可按全场推荐占比、观赏分、悬念、攻防往返或节奏比较六项赛事。 [Compare competitions and find the best games of the season](https://r90.liderrr.cc/en/best-matches/).
+
 订阅最近 60 场比赛的无剧透评分 · Subscribe in your RSS reader · [中文 RSS](https://r90.liderrr.cc/feed-zh.xml) · [English RSS](https://r90.liderrr.cc/feed-en.xml)
 
 ## 本地预览 / Quick start

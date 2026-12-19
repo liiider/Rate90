@@ -153,10 +153,15 @@
     pathEl.setAttribute('d', morphPathData(name));
   }
 
+  function badgeSource(path, small = true) {
+    const asset = small && window.Rate90.search?.badge?.(path);
+    return './ui/' + e(asset || path);
+  }
+
   function leagueIcon(id, size = '') {
     const l = leagues[id];
     if (!l) return '';
-    return '<span class="league-ic ' + size + '" aria-hidden="true"><img src="./ui/leagues/' + e(l.image) + '" alt=""></span>';
+    return '<span class="league-ic ' + size + '" aria-hidden="true"><img src="' + badgeSource('leagues/' + l.image) + '" alt=""></span>';
   }
 
   function leagueRail(selected) {
@@ -182,7 +187,7 @@
   function crest(team, size = '') {
     const hasImg = Boolean(team.crest);
     return '<span class="crest ' + size + (hasImg ? ' has-img' : ' is-fallback') + '" aria-hidden="true">' +
-      (hasImg ? '<img src="./ui/crests/' + e(team.crest) + '" alt="" loading="lazy">' : defaultCrestSvg()) +
+      (hasImg ? '<img src="' + badgeSource('crests/' + team.crest, size === 'card' || size === 'sm') + '" alt="" loading="lazy" decoding="async">' : defaultCrestSvg()) +
       '</span>';
   }
 

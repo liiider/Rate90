@@ -7,8 +7,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from xml.etree import ElementTree
 
+from submit_indexnow import PageContent
 from search_site import (BASE, CHINA, UTC, Catalogue, Guide, attrs_json, change_date,
-                         last_night, localized, retire_pages, section, sitemap, today_fixtures, valid_radar)
+                         last_night, localized, retire_pages, section, sitemap, small_badges, today_fixtures, valid_radar)
 
 
 class SearchTest(unittest.TestCase):
@@ -119,6 +120,67 @@ class SearchTest(unittest.TestCase):
             self.assertEqual(items[0].findtext('pubDate'), 'Fri, 11 Dec 2026 18:00:00 GMT')
             self.assertIn('8.1/10', items[0].findtext('description'))
             self.assertNotIn('<script', items[0].findtext('description'))
+
+    def test_season_comparison_counts_only_complete_graded_matches(self):
+        self.index['fixtures'].extend([
+            dict(self.game, id=895, rating=7.9, home=2, away=1, date='2026-12-13'),
+            dict(self.game, id=896, rating=9.9, radar=None),
+            dict(self.game, id=897, rating=8, league='cl', round=2)
+        ])
+        cat = Catalogue(self.index, self.teams, {})
+        for lang in ('zh', 'en'):
+            guide = Guide(cat, lang, '', {})
+            guide.season_page()
+            html = guide.pages[f'/{lang}/best-matches/']
+            self.assertEqual(html.count('data-values='), 2)
+            self.assertLess(html.index('100.0%'), html.index('50.0%'))
+            self.assertEqual(html.count('class="g-row"'), 3)
+            self.assertIn('2 of 3' if lang == 'en' else '3 场比赛中，2 场', html)
+            self.assertNotIn('9.9/10', html)
+
+    def test_notifications_ignore_thumbnail_and_menu_changes(self):
+        def digest(raw):
+            parser = PageContent()
+            parser.feed(raw)
+            parser.close()
+            return parser.digest()
+
+        page = ('<head><title>Replay</title><meta name="description" content="New ratings"></head>'
+                '<nav>Schedule</nav><main><h1>Full match</h1><img src="large.png" alt="">'
+                '<time datetime="2026-12-17">17 Dec</time><b>8.5</b></main><footer>RSS</footer>')
+        self.assertEqual(digest(page), digest(page.replace('large.png', 'small.webp')
+                                               .replace('Schedule', 'Latest').replace('RSS', 'Subscribe')))
+        for text in ('Replay', 'New ratings', 'Full match', '2026-12-17', '8.5'):
+            self.assertNotEqual(digest(page), digest(page.replace(text, 'updated')))
+
+    def test_small_badges_are_optional_and_must_match_the_source(self):
+        with TemporaryDirectory() as folder:
+            ui = Path(folder)
+            (ui / 'crests').mkdir()
+            (ui / 'small').mkdir()
+            crest = ui / 'crests' / '1.png'
+            crest.write_bytes(b'original')
+            self.assertFalse(small_badges(ui))
+            name = '1-' + sha256(crest.read_bytes()).hexdigest()[:12] + '.webp'
+            (ui / 'small' / name).write_bytes(b'small')
+            self.teams[0]['crest'] = '1.png'
+            cat = Catalogue(self.index, self.teams, {}, badges=small_badges(ui))
+            guide = Guide(cat, 'zh', '', {})
+            guide.path = '/'
+            self.assertIn('small/'+name, guide.club('1', 30))
+            self.assertIn('crests/1.png', guide.club('1', 62))
+            crest.write_bytes(b'new crest')
+            self.assertFalse(small_badges(ui))
+
+    def test_subscription_links_describe_the_feed_and_expose_a_selectable_address(self):
+        cat = Catalogue(self.index, self.teams, {})
+        for lang, title in [('zh', '打开中文观赏分 RSS 订阅源'), ('en', 'Open the English ratings RSS feed')]:
+            guide = Guide(cat, lang, '', {})
+            guide.method_page()
+            page = guide.pages[f'/{lang}/method/']
+            url = BASE + f'/feed-{lang}.xml'
+            self.assertIn(f'<a data-feed-url href="{url}">{title}</a>', page)
+            self.assertIn(f'<code class="g-feed-address">{url}</code>', page)
 
     def test_retire_only_unmodified_generated_pages(self):
         with TemporaryDirectory() as folder:

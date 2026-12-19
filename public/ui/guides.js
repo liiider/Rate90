@@ -26,6 +26,35 @@
       }
     }
   }
+  const compare = document.querySelector('[data-compare]');
+  if (compare) {
+    const list = document.getElementById('league-rates');
+    const rows = [...list.children].map(node => ({node, values: JSON.parse(node.dataset.values)}));
+    const reorder = () => {
+      const index = Number(compare.value);
+      const max = index === 1 ? 10 : 100;
+      const unit = index === 0 ? '%' : '/' + max;
+      const sorted = [...rows].sort((a, b) => b.values[index] - a.values[index] || b.values[1] - a.values[1]);
+      for (const {node, values} of sorted) {
+        const value = values[index];
+        node.querySelector('strong').textContent = value.toFixed(1) + unit;
+        node.querySelector('i').style.width = (value * 100 / max) + '%';
+        list.append(node);
+      }
+      if (sorted.length) {
+        const first = sorted[0].node;
+        const name = first.querySelector('.g-comp').textContent;
+        const metric = compare.selectedOptions[0].textContent;
+        const value = first.querySelector('strong').textContent;
+        list.nextElementSibling.textContent = en ? metric + ' · ' + name + ' leads at ' + value
+          : '按' + metric + '排序，' + name + '排在首位，' + value;
+      }
+    };
+    compare.parentElement.hidden = false;
+    compare.addEventListener('change', reorder);
+    if (compare.selectedIndex > 0) reorder();
+  }
+
   const copy = document.querySelector('[data-share]');
   if (copy) {
     const permalink = (document.querySelector('[data-feed-url]') || document.querySelector('link[rel="canonical"]')).href;

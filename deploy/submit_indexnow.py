@@ -6,6 +6,7 @@ is required. The public validation file proves control of the production host.
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -35,6 +36,36 @@ def fetch(url):
         return resp.read()
 
 
+class PageContent(HTMLParser):
+    """Track the title, snippet and main content, ignoring UI and asset churn."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.region = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('main', 'title'):
+            self.region = tag
+        if tag == 'meta' and dict(attrs).get('name') == 'description':
+            self.parts.append(dict(attrs).get('content') or '')
+        if self.region == 'main' and tag in ('time', 'article'):
+            self.parts.extend(v for k, v in attrs if v and k in ('datetime', 'data-windows', 'data-xg'))
+
+    def handle_endtag(self, tag):
+        if tag == self.region:
+            self.region = None
+
+    def handle_data(self, data):
+        if self.region and data.strip():
+            self.parts.append(' '.join(data.split()))
+
+    def digest(self):
+        if not self.parts:
+            raise ValueError('No indexable page content')
+        return sha256('\n'.join(self.parts).encode()).hexdigest()
+
+
 def published(site):
     if fetch(KEY_URL).strip() != KEY.encode():
         raise ValueError('The public IndexNow key does not match')
@@ -60,19 +91,40 @@ def published(site):
         raise ValueError('Production URLs do not match this build. Check the latest snapshot.')
     for suffix in ('/', '/zh/method/', '/en/'):
         html = fetch(BASE + suffix)
+        if html != (site / suffix[1:] / 'index.html').read_bytes():
+            raise ValueError('Production content does not match the local build: ' + suffix)
         if b'name="rate90-render"' not in html or f'rel="canonical" href="{BASE}{suffix}"'.encode() not in html:
             raise ValueError('Unexpected production page ' + suffix)
     return sorted(live)
 
 
-def fingerprints(site, urls):
+def fingerprints(site, urls, *, raw=False):
     result = {}
     for url in urls:
         filename = site / url[len(BASE)+1:]
         if url.endswith('/'):
             filename /= 'index.html'
-        result[url] = sha256(filename.read_bytes()).hexdigest()
+        if raw:
+            result[url] = sha256(filename.read_bytes()).hexdigest()
+        else:
+            page = PageContent()
+            page.feed(filename.read_text(encoding='utf-8'))
+            page.close()
+            result[url] = page.digest()
     return result
+
+
+def prior_pages(receipt, reference=None):
+    if not receipt.is_file():
+        return {}
+    record = json.loads(receipt.read_text())
+    previous = record['pages']
+    if record.get('fingerprint') == 'content-v1':
+        return previous
+    # Only migrate a byte-for-byte reproduction of the previous deployment.
+    if not reference or urls_in_sitemaps(reference) != set(previous) or fingerprints(reference, previous, raw=True) != previous:
+        raise ValueError('Use --previous-build with the matching site to upgrade an old receipt.')
+    return fingerprints(reference, previous)
 
 
 def main():
@@ -81,16 +133,22 @@ def main():
     parser.add_argument('--receipt', type=Path, default=ROOT / 'dist/indexnow-receipt.json')
     parser.add_argument('--send', action='store_true', help='Perform one real POST after all checks pass')
     parser.add_argument('--initial', action='store_true', help='Allow first submission if there is no previous receipt')
+    parser.add_argument('--previous-build', type=Path, help='Previous site, for one-time migration of byte hash receipts')
     args = parser.parse_args()
     receipt = args.receipt.resolve()
     if any(receipt.is_relative_to(folder.resolve()) for folder in (args.site, ROOT / 'public')):
         parser.error('Store the receipt outside the published website')
-    previous = json.loads(receipt.read_text())['pages'] if receipt.is_file() else {}
+    previous = prior_pages(receipt, args.previous_build)
     if not previous and args.send and not args.initial:
         parser.error('No prior receipt. For the first submission, use --initial with --send.')
     pages = fingerprints(args.site, published(args.site))
     changed = [url for url, digest in pages.items() if previous.get(url) != digest]
     print(f'{len(pages)} verified production URLs, {len(changed)} new or changed.', flush=True)
+    if not args.send:
+        for url in changed[:50]:
+            print('Updated' if url in previous else 'New', url)
+        if len(changed) > 50:
+            print(f'... and {len(changed) - 50} more.')
     if not args.send or not changed:
         return
     if len(changed) > 10000:
@@ -105,7 +163,8 @@ def main():
             if status not in (200, 202) or response.geturl() != ENDPOINT:
                 raise RuntimeError(f'Unexpected IndexNow response {status}')
             record = {'submittedAt': datetime.now(timezone.utc).isoformat(), 'status': status,
-                      'endpoint': ENDPOINT, 'submitted': len(changed), 'submittedUrls': changed, 'pages': pages}
+                      'endpoint': ENDPOINT, 'submitted': len(changed), 'submittedUrls': changed,
+                      'fingerprint': 'content-v1', 'pages': pages}
             reference = re.search('Ref A: ([0-9A-F]+)', response.headers.get('X-MSEdge-Ref', ''))
             if reference:
                 record['requestId'] = reference[1]
