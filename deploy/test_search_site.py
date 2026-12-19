@@ -153,6 +153,23 @@ class SearchTest(unittest.TestCase):
         for text in ('Replay', 'New ratings', 'Full match', '2026-12-17', '8.5'):
             self.assertNotEqual(digest(page), digest(page.replace(text, 'updated')))
 
+    def test_home_loads_preview_badges_only_without_scripts(self):
+        self.teams[0]['crest'] = '1.png'
+        cat = Catalogue(self.index, self.teams, {})
+        guide = Guide(cat, 'zh', '', {})
+        guide.path = '/'
+        rows = guide.cards(cat.matches)
+        self.assertIn('<noscript><img src="ui/crests/1.png"', rows)
+        self.assertIn('甲队<noscript>', rows)
+        self.assertIn('href="zh/matches/a-b-vs-malaga-774/"', rows)
+        nav = guide.league_nav()
+        self.assertIn('class="rail-item" href="zh/leagues/premier-league/"', nav)
+        self.assertNotIn('la-liga', nav)
+        guide.path = '/zh/weekend/'
+        self.assertIn('src="../../ui/crests/1.png"', guide.cards(cat.matches))
+        self.assertNotIn('<noscript>', guide.cards(cat.matches))
+        self.assertNotIn('rail-item', guide.league_nav())
+
     def test_small_badges_are_optional_and_must_match_the_source(self):
         with TemporaryDirectory() as folder:
             ui = Path(folder)

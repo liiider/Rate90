@@ -37,9 +37,9 @@
   <link rel="preload" href="./ui/data/process-ratings.js" as="script">
   <link rel="apple-touch-icon" href="./ui/mark-180.png">
   <link rel="icon" href="./ui/mark.svg" type="image/svg+xml">
-  <noscript><style>#top-nav,.site-footer button{display:none}.page-shell{display:block;max-width:1040px}</style></noscript>
+  <noscript><style>#top-nav,.site-footer button{display:none}</style></noscript>
 </head>
-<body>
+<body class="is-focus-home">
   <a class="skip" href="#main" data-act="skip">跳到比赛列表</a>
 
   <header class="topbar">
@@ -62,8 +62,11 @@
     </div>
   </header>
 
-  <div class="page-shell">
-    <aside class="league-rail" id="league-rail" aria-label="联赛筛选"></aside>
+  <div class="page-shell is-focus-home">
+    <aside class="league-rail" id="league-rail" aria-label="联赛筛选">
+      <!-- search-rail -->
+      <!-- /search-rail -->
+    </aside>
 
     <main id="main" class="main-col" tabindex="-1">
       <div id="view" aria-live="polite">

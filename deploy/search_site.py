@@ -248,7 +248,10 @@ class Guide:
         asset = 'crests/' + crest
         if size <= 38:
             asset = self.c.badges.get(asset, asset)
-        return badge(relative(self.path, '/ui/' + asset), size, lazy)
+        image = badge(relative(self.path, '/ui/' + asset), size, lazy)
+        # The interactive home replaces the static eight picks. Only request
+        # their decorative crests when the static list will stay on screen.
+        return f'<noscript>{image}</noscript>' if self.path == '/' else image
 
     def league(self, code):
         return self.t(COMPETITIONS[code], LEAGUES[code][0])
@@ -293,8 +296,15 @@ class Guide:
             if not self.c.by_league.get(code):
                 continue
             url = self.local(league_url(code))
-            items.append(self.link(url, self.icon(code) + escape(self.league(code)),
-                                   'g-comp active' if active == code else 'g-comp'))
+            if self.path == '/':
+                label = (f'<span class="league-ic rail-ic" aria-hidden="true">{self.icon(code)}</span>'
+                         f'<span class="rail-label">{escape(self.league(code))}</span>')
+                items.append(self.link(url, label, 'rail-item'))
+            else:
+                items.append(self.link(url, self.icon(code) + escape(self.league(code)),
+                                       'g-comp active' if active == code else 'g-comp'))
+        if self.path == '/':
+            return '<nav class="rail-nav" aria-label="赛事列表">' + ''.join(items) + '</nav>'
         return '<nav class="g-leagues" aria-label="' + self.t('按赛事选比赛', 'Competitions') + '">' + ''.join(items) + '</nav>'
 
     def title_block(self, h1, intro, meta='', icon=''):
@@ -441,6 +451,7 @@ class Guide:
         if path == '/':
             markup = section(self.source, 'search-meta', head)
             markup = markup.replace('id="replay-guides" hidden>', 'id="replay-guides">')
+            markup = section(markup, 'search-rail', self.league_nav())
             markup = section(markup, 'search-preview', f'<div class="g-preview">{body}</div>')
             routes = {'matches': self.c.links,
                       'badges': self.c.badges,

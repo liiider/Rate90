@@ -213,7 +213,7 @@
   .g-verdict strong {font-size:23px}
   .g-teams {grid-area:2/1;grid-template-columns:1fr;gap:6px}
   .g-home,.g-away {justify-content:flex-start;text-align:left;gap:9px}
-  .g-home img {order:-1}
+  .g-home img,.g-home noscript {order:-1}
   .g-teams img {width:23px;height:23px}
   .g-vs {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .g-stats {padding:14px 0}
