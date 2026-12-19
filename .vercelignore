@@ -1,3 +1,7 @@
 /*
 !public
 !vercel.json
+!deploy
+deploy/*
+!deploy/seo_pages.py
+!deploy/search_site.py

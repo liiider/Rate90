@@ -475,6 +475,13 @@
 
   function render() {
     if (!state.catalog) return;
+    window.Rate90.search?.sync(state);
+    renderView();
+    window.Rate90.search?.linkCards($('view'), state.lang);
+    if (state.route.tab === 'highlights') initFocusRails();
+  }
+
+  function renderView() {
     releaseFocusRails();
     const isFocusHome = state.route.tab === 'highlights';
     document.body.classList.toggle('is-focus-home', isFocusHome);
@@ -491,9 +498,9 @@
 
     const viewEl = $('view');
     if (state.route.tab === 'highlights') {
-      document.title = t('highlightsTitle') + ' · Rate90';
+      document.title = state.route.league === 'all' ? (window.Rate90.search?.title(state.lang) || t('highlightsTitle') + ' · Rate90')
+        : leagueShort(state.route.league) + (state.lang === 'en' ? ' Replay Picks | Rate90' : '无剧透回看推荐 | Rate90');
       viewEl.innerHTML = highlightsView(state);
-      initFocusRails();
       if (motion) animateSwap(viewEl, motion);
       return;
     }
@@ -589,6 +596,7 @@
     }
     history.replaceState(null, '', routeUrl(p));
     state.route = routeFromUrl(state.catalog);
+    window.Rate90.search?.sync(state);
   }
 
   function closeModal() {
@@ -623,6 +631,7 @@
       removeMatchFromUrl();
     }
     modal = { type, id };
+    window.Rate90.search?.sync(state);
     if (type === 'details') {
       const m = state.catalog?.byId.get(id);
       const hasRadar = Array.isArray(m?.radar) && m.radar.length === 6 && m.radar.every(Number.isFinite);
@@ -722,6 +731,7 @@
     const selected = state.catalog.byId.get(state.route.match);
     if (selected) openModal('details', selected.id);
     else if (listChanged || modal?.type === 'details') dismissModal();
+    window.Rate90.search?.sync(state);
   }
 
   function renderModal() {
@@ -824,7 +834,8 @@
       url.searchParams.delete('league');
       url.searchParams.delete('round');
     }
-    const shareUrl = routeUrl(url.searchParams);
+    const replay = window.Rate90.search?.match(m.id, state.lang);
+    const shareUrl = !localFile && replay ? new URL(replay, location.href).href : routeUrl(url.searchParams);
     try {
       const text = pick ? [i18n.teamName(m.home) + ' vs ' + i18n.teamName(m.away) + ' · ' + t('focusRating') + ' ' + m.rating.toFixed(1), window.Rate90.views.focusReason(m), t('focusGuide'), shareUrl].join('\n') : shareUrl;
       await navigator.clipboard.writeText(text);
@@ -1046,6 +1057,7 @@
     if (rpop && !rpop.hidden && !ev.target.closest('.round-jump')) closeRoundMenu();
     const pickCard = ev.target.closest('[data-pick-id]');
     const rail = ev.target.closest('[data-focus-rail]');
+    if (ev.target.closest('a[data-act="details"]') && (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button > 0)) return;
     if (pickCard && focusRails.get(rail)?.activate(pickCard)) { ev.preventDefault(); return; }
     if (pickCard?.classList.contains('focus-stage-card') && !ev.target.closest('button,a')) {
       const selection = window.getSelection();
@@ -1058,6 +1070,7 @@
     const { act, val } = btn.dataset;
 
     if (!state.catalog && act !== 'skip') return;
+    if (btn.matches('a[data-act="details"]')) ev.preventDefault();
     switch (act) {
       case 'focusStep':
         focusRails.get(rail)?.step(Number(val));
@@ -1301,6 +1314,14 @@
       }).catch(() => {}).finally(() => { state.previewLoading = false; });
     }
   } catch {
-    $('view').innerHTML = '<div class="state-card">' + e(t('loadError')) + '</div>';
+    const preview = $('view').querySelector('.g-preview');
+    if (preview) {
+      const notice = document.createElement('p');
+      notice.className = 'g-note';
+      notice.textContent = t('loadError');
+      preview.prepend(notice);
+    } else {
+      $('view').innerHTML = '<div class="state-card">' + e(t('loadError')) + '</div>';
+    }
   }
 })();

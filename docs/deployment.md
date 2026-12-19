@@ -4,7 +4,7 @@
 
 ## 静态站
 
-使用任意兼容的静态托管服务发布 `public/`。Vercel 项目关联自己的 GitHub 仓库，根目录选择仓库根目录，由 [vercel.json](../vercel.json) 指定输出目录、部署规则和缓存策略。
+使用 Python 3.9 或以上版本从公开快照生成双语网站，静态托管目录为 `dist/search-site/`。Vercel 项目关联自己的 GitHub 仓库，根目录选择仓库根目录，由 [vercel.json](../vercel.json) 指定输出目录、部署规则和缓存策略。
 
 本地 HTTP 服务需要 Node.js 22.9 或更高版本。
 
@@ -67,11 +67,29 @@ journalctl --user -u rate90-collector.service -f
 python3 ~/.local/share/rate90-publish/publish.py
 ```
 
-本地重建英文静态页面、站点地图和抓取规则。
+### 双语网站与搜索收录
+
+Linux 发布器负责比赛数据与基础英文目录。网站构建读取 `public/ui/data/` 的已发布索引、球队和赛前资料，无需数据库、API 密钥或外部请求。正式站按部署时间生成今日赛程，中文使用北京时间，英文使用 UTC。只对已结束且六项评分完整的场次生成单场详情。
 
 ```sh
-python3 deploy/seo_pages.py
+python3 deploy/search_site.py --live
+python3 deploy/check_search.py
+python3 -m http.server --bind 127.0.0.1 --directory dist/search-site 8000
 ```
+
+访问 <http://127.0.0.1:8000/>。省略 `--live` 可以按快照时间复现结果。需要离线预览新页面时，可在工作副本运行 `python3 deploy/search_site.py --out public`。不要将生成的整站目录提交到主分支。
+
+发布器仍用 `deploy/seo_pages.py` 生成输入。构建保留兼容的基础 `sitemap.xml` 和两个英文页的 `rate90-content` 数据标识，另用 `rate90-render` 校验最终 HTML。每次数据发布都会重新生成导航、比赛页和互不重复的子地图。全量验证会检查站内链接可达性、双向语言链接、标题、描述、结构化数据、社交图片和公开资源。
+
+使用自有域名时先修改 `BASE`、前端中的绝对网址和站点所有权文件。将 [站点地图索引](https://r90.liderrr.cc/sitemap-index.xml) 提交给已验证的站长平台。检查读取结果和已发现网址数，之后单独查看实际编入索引和搜索表现。
+
+IndexNow 验证文件是公开的域名证明。正式网站发布后可运行下列检查，默认只读。首次通知使用 `--initial --send`，之后用 `--send` 仅发送内容发生变化的页面。保留 `dist/indexnow-receipt.json` 供增量比较，回执不随网站发布。HTTP 200 表示已接收，202 表示仍待验证，两者都不代表页面已收录。
+
+```sh
+python3 deploy/submit_indexnow.py
+```
+
+### 更新家中主机
 
 已有受管 Linux 采集器可从 Mac 执行代码升级，保留服务器上的数据库、配置和采集进度。将 `user@host` 替换为实际 SSH 目标。
 
@@ -86,7 +104,7 @@ python3 deploy/seo_pages.py
 | --- | --- |
 | `npm test` | Node.js 后端及数据回归测试。完整复现需要固定样本和相应轮次原始数据 |
 | `npm run test:ui` | 页面交互测试。首次运行可执行 `npm install --no-save --package-lock=false jsdom@26` |
-| `python3 -m unittest discover -s deploy -p 'test_publish_home.py'` | 发布器测试 |
+| `python3 -m unittest discover -s deploy -p 'test_*.py'` | 发布器和双语页面测试 |
 | `npm run fetch:round` | 使用 BSD 密钥抓取测试轮次 |
 | `npm run verify:round` | 使用对应轮次归档中的 `manifest.json` 和 `events/` 离线复算 |
 | `npm run build:snapshot` | 基于固定样本和轮次归档重建静态快照 |
