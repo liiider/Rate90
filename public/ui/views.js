@@ -398,8 +398,8 @@
     return {heroPicks, runnerPicks, remaining:unique.filter(m => !selected.has(m.id))};
   }
 
-  function focusRailControls(id, count, counter = false) {
-    return '<div class="focus-rail-controls">'+(counter ? '<span class="focus-rail-count" aria-live="polite" aria-atomic="true">1 / '+count+'</span>' : '')+
+  function focusRailControls(id, count) {
+    return '<div class="focus-rail-controls"><span class="focus-rail-count" aria-live="polite" aria-atomic="true">1 / '+count+'</span>'+
       '<button type="button" data-act="focusStep" data-val="-1" aria-controls="'+id+'" aria-label="'+e(t('focusPrevious'))+'" disabled>'+icon('left')+'</button>'+
       '<button type="button" data-act="focusStep" data-val="1" aria-controls="'+id+'" aria-label="'+e(t('focusForward'))+'">'+icon('right')+'</button></div>';
   }
@@ -436,7 +436,7 @@
     const tier = m => m.rating >= 9 ? 'tier-inferno' : m.rating >= 8 ? 'tier-focus' : 'tier-highlights';
     const duel = (m,size) => '<span class="focus-poster-duel" aria-hidden="true">'+crest(m.home,size)+crest(m.away,size)+'</span>';
     const heroHtml = '<section class="focus-hero focus-rail'+(heroPicks.length>1?' is-multi':'')+'" data-focus-rail="hero" aria-label="'+e(t('focusStage'))+'">'+
-      (heroPicks.length>1 ? '<div class="focus-rail-heading">'+focusRailControls('focus-hero-track',heroPicks.length,true)+'</div>' : '')+
+      (heroPicks.length>1 ? '<div class="focus-rail-heading">'+focusRailControls('focus-hero-track',heroPicks.length)+'</div>' : '')+
       '<div class="focus-rail-viewport"><div id="focus-hero-track" class="focus-track focus-hero-track"'+(heroPicks.length>1?' tabindex="0"':'')+'>'+heroPicks.map((m,i) =>
       '<article class="focus-stage-card '+tier(m)+'" data-pick-id="'+e(m.id)+'" data-active="'+(i===0)+'" aria-label="'+e(matchupLabel(m))+'">'+
         '<div class="focus-stage-poster">'+duel(m,'hero')+focusRadarSvg(m)+'</div>'+
@@ -452,15 +452,16 @@
       return i18n.getLang() === 'zh' ? Number(day.slice(5,7))+'/'+Number(day.slice(8,10)) : cnDate(day);
     };
     const usedReasons = new Set();
-    const runnerHtml = runnerPicks.length ? '<section class="focus-runners focus-rail'+(runnerPicks.length>3?' is-multi':'')+(runnerPicks.length>1?' is-mobile-multi':'')+'" data-focus-rail="runner" aria-labelledby="focus-runners-title">'+
-      '<div class="focus-rail-heading"><h2 id="focus-runners-title">'+e(t('focusNext'))+'</h2>'+(runnerPicks.length>3?focusRailControls('focus-runner-track',runnerPicks.length):'')+'</div>'+
-      '<div class="focus-rail-viewport"><div id="focus-runner-track" class="focus-track focus-runner-grid" style="--runner-columns:'+Math.min(3,runnerPicks.length)+'">'+runnerPicks.map(m =>
-      '<button type="button" class="focus-runner-card '+tier(m)+'" data-act="details" data-val="'+e(m.id)+'" data-pick-id="'+e(m.id)+'">'+
+    const runnerColumns = runnerPicks.length === 4 ? 4 : Math.min(3,runnerPicks.length);
+    const runnerHtml = runnerPicks.length ? '<section class="focus-runners" aria-labelledby="focus-runners-title">'+
+      '<h2 id="focus-runners-title">'+e(t('focusNext'))+'</h2>'+
+      '<div class="focus-runner-grid" style="--runner-columns:'+runnerColumns+'">'+runnerPicks.map(m =>
+      '<button type="button" class="focus-runner-card '+tier(m)+'" data-act="details" data-val="'+e(m.id)+'">'+
         '<span class="focus-runner-poster">'+duel(m,'card')+focusRadarSvg(m,{mini:true})+'</span>'+
-        '<span class="focus-runner-info"><span class="focus-runner-top"><span class="focus-runner-meta">'+leagueIcon(m.league,'card-ic')+'<span><span class="focus-runner-league">'+e(leagueShort(m.league))+' ·</span> <time>'+e(runnerDate(m)+' '+i18n.matchTimeHm(m))+'</time></span></span>'+scoreBlock(m.rating)+'</span>'+
+        '<span class="focus-runner-info"><span class="focus-runner-top"><span class="focus-runner-meta">'+leagueIcon(m.league,'card-ic')+'<span><span class="focus-runner-league">'+e(leagueShort(m.league))+'</span> <time>'+e(runnerDate(m)+' '+i18n.matchTimeHm(m))+'</time></span></span>'+scoreBlock(m.rating)+'</span>'+
         '<span class="focus-runner-teams"><span class="team-name">'+e(teamLabel(m.home))+'</span><span class="team-name">'+e(teamLabel(m.away))+'</span></span>'+
         '<span class="focus-runner-reason">'+e(runnerReason(m,usedReasons))+'</span></span></button>'
-    ).join('')+'</div></div></section>' : '';
+    ).join('')+'</div></section>' : '';
     const disclosure = remaining.length ? '<details class="focus-more-disclosure focus-more"><summary><span>'+e(t('focusRemaining',{count:remaining.length}))+'</span>'+icon('down')+'</summary><div class="card-stack">'+remaining.map(m => matchCard(m,{showLeagueIcon:true,showCompetition:false,isHero:false,showTags:false})).join('')+'</div></details>' : '';
     const tail = '<div class="focus-tail">'+disclosure+'<button type="button" class="btn focus-browse" data-act="nav" data-val="matches">'+e(league === 'all' ? t('focusBrowse') : t('focusBrowseLeague',{league:leagueShort(league)}))+'</button></div>';
     return dock+heroHtml+runnerHtml+tail;

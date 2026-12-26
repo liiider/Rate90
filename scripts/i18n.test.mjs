@@ -454,12 +454,14 @@ test('default route and legacy filters preserve navigation and shared match inte
 });
 
 
-test('focus tiers retain equal hero billing, fill runners, cap both rails and never repeat picks',async()=>{
+test('focus tiers keep the hero controls, show runners in a grid and never repeat picks',async()=>{
   const {views,i18n}=await focusApp();
   const scenarios = [
     {ratings:[7.9],hero:1,runner:0,rest:0},
     {ratings:[8.9,8.6,8.2,7.8,7.5,7],hero:1,runner:3,rest:2},
     {ratings:[9.2,8.9,8.5,8.2,7.8],hero:1,runner:3,rest:1},
+    {ratings:[9.2,8.9,8.5,8.2,8.1],hero:1,runner:4,rest:0},
+    {ratings:[9.2,8.9,8.5,8.2,8.1,8,7.8],hero:1,runner:5,rest:1},
     {ratings:[9.5,9.2,8.8,8.6,8.4,8.2,8.1,8,7.8,7.2],hero:2,runner:6,rest:2},
     {ratings:[9.8,9.6,9.4,9.2,9,8.8,8.6,8.4,8.2,8,7.8,7],hero:4,runner:6,rest:2},
     {ratings:[9.8,9.2],hero:2,runner:0,rest:0},
@@ -482,7 +484,8 @@ test('focus tiers retain equal hero billing, fill runners, cap both rails and ne
       assert.equal(new Set(ids).size,games.length);
       assert.equal((html.match(/class="focus-stage-card /g)||[]).length,hero);
       assert.equal((html.match(/class="focus-runner-card /g)||[]).length,runner);
-      assert.equal((html.match(/data-act="focusStep"/g)||[]).length,(hero>1?2:0)+(runner>3?2:0));
+      assert.equal((html.match(/data-act="focusStep"/g)||[]).length,hero>1?2:0);
+      assert.equal(html.includes('class="focus-runner-grid"'),Boolean(runner));
       assert.equal(html.includes('class="focus-short"'),false);
       assert.equal(html.includes('class="focus-more-disclosure focus-more"'),Boolean(rest));
       assert.doesNotMatch(html,/<details[^>]*\bopen(?:[\s=>])/);

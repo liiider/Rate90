@@ -6086,7 +6086,7 @@ dialog[data-view="method"] .dialog-inner {
 }
 
 /* Focus home shares the match-card shell and detail-hero broadcast light. */
-.page-shell.is-focus-home { max-width: 1200px; grid-template-columns: 206px minmax(0,1fr); gap: 28px; }
+.page-shell.is-focus-home { grid-template-columns: 172px minmax(0,1fr); align-content: start; }
 @media (min-width: 821px) {
   .is-focus-home .league-rail, .is-focus-home .rail-nav, .is-focus-home .rail-label { min-width: 0; }
   .is-focus-home .rail-item { min-width: 0; max-width: 100%; }
@@ -6099,9 +6099,7 @@ dialog[data-view="method"] .dialog-inner {
 .is-focus-home [data-focus] .seg-btn { min-height: 36px; font-size: 12px; transition: transform 180ms var(--ease-out),background-color 180ms ease,color 180ms ease; }
 .is-focus-home [data-focus] .seg-btn.active { background: var(--surface-subtle); color: var(--ink); box-shadow: none; }
 .focus-rail { min-width: 0; }
-.focus-rail-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 8px; }
-.focus-hero > .focus-rail-heading { justify-content: flex-end; }
-.focus-rail-heading h2 { margin: 0; font-size: 14px; font-weight: 650; }
+.focus-rail-heading { display: flex; align-items: center; justify-content: flex-end; min-height: 32px; margin-bottom: 8px; }
 .focus-rail-controls { display: flex; align-items: center; gap: 6px; }
 .focus-rail-count { margin-right: 6px; color: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .focus-rail-controls button { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
@@ -6283,28 +6281,32 @@ dialog[data-view="method"] .dialog-inner {
   .btn.focus-copy { width: 40px; height: 40px; }
   .focus-actions .focus-primary { min-height: 44px; }
 }
-.focus-runners { margin: 18px 0 8px; }
-.focus-runner-grid { display: grid; grid-template-columns: repeat(var(--runner-columns,3),minmax(0,1fr)); gap: 12px; padding: 3px 0 8px; }
-.focus-runners.is-multi .focus-runner-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+.focus-runners { margin: 22px 0 10px; }
+.focus-runners h2 { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
+.focus-runner-grid { display: grid; grid-template-columns: repeat(min(2,var(--runner-columns)),minmax(0,1fr)); gap: 12px; }
+@media (min-width: 1024px) {
+  .focus-runner-grid { grid-template-columns: repeat(var(--runner-columns),minmax(0,1fr)); }
+}
 .focus-runner-card { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); text-align: left; font-family: var(--font-sans); color: var(--ink); cursor: pointer; overflow: hidden; transition: transform 180ms var(--ease-out),box-shadow 180ms var(--ease-out); }
-.focus-runners.is-multi .focus-runner-card { flex: 0 0 calc((100% - 24px - 64px) / 3); scroll-snap-align: start; }
-.focus-runner-poster { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 68px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+.focus-runner-poster { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 60px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .focus-runner-poster .focus-poster-duel { gap: 8px; }
 .focus-runner-poster .crest.card, .focus-runner-poster .crest.card img { width: 31px; height: 31px; }
 .focus-runner-poster .crest img { filter: drop-shadow(0 4px 8px rgba(7,15,42,.3)); }
 .focus-runner-poster::before { opacity: .72; }
 .focus-radar.is-mini { width: 74px; height: 58px; max-width: 42%; }
 .focus-radar.is-mini .focus-radar-shape { stroke-width: 1.6px; vector-effect: non-scaling-stroke; filter: none; }
-.focus-runner-info { display: grid; gap: 8px; padding: 12px 14px; min-width: 0; }
-.focus-runner-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
-.focus-runner-meta { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--ink-2); font-size: 10px; line-height: 1.4; }
+.focus-runner-info { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr auto; flex: 1; gap: 5px; padding: 10px 14px 12px; min-width: 0; }
+.focus-runner-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.focus-runner-meta { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--ink-2); font-size: 11px; line-height: 1.4; }
 .focus-runner-meta > span:last-child { min-width: 0; }
-.focus-runner-league, .focus-runner-meta time { display: inline-block; white-space: nowrap; }
+.focus-runner-league { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.focus-runner-meta time { display: inline-block; white-space: nowrap; }
+.focus-runner-league::after { content: " ·"; }
 .focus-runner-meta .league-ic { flex: none; }
-.focus-runner-card .score-block { flex: none; width: 40px; height: 28px; border-radius: 8px; font-size: 17px; }
-.focus-runner-teams { display: grid; gap: 2px; min-width: 0; }
-.focus-runner-teams .team-name { font-size: 14px; font-weight: 650; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.focus-runner-reason { font-size: 12px; line-height: 1.5; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus-runner-card .score-block { flex: none; width: 46px; height: 30px; border-radius: 8px; font-size: 20px; }
+.focus-runner-teams { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.focus-runner-teams .team-name { font-size: 14px; font-weight: 650; line-height: 1.4; }
+.focus-runner-reason { font-size: 12px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 .focus-tail { position: relative; min-height: 48px; margin-top: 8px; }
 .focus-tail .focus-browse { position: absolute; top: 0; right: 0; height: 48px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 500; box-shadow: none; }
 .focus-more-disclosure > summary { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 12px 160px 12px 0; color: var(--ink-2); font-size: 12px; cursor: pointer; list-style: none; }
@@ -6312,18 +6314,19 @@ dialog[data-view="method"] .dialog-inner {
 .focus-more-disclosure > summary .ico { width: 14px; height: 14px; flex: none; transition: transform 160ms var(--ease-out); }
 .focus-more-disclosure[open] > summary .ico { transform: rotate(180deg); }
 .focus-more .card-stack { gap: 0; }
-:root[data-theme] .focus-more .match-card:not(.is-hero) { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; color: var(--ink); padding: 16px 4px; }
+.focus-more .crest.card, .focus-more .crest.card img { width: 26px; height: 26px; }
+:root[data-theme] .focus-more .match-card:not(.is-hero) { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; color: var(--ink); min-height: 60px; padding: 10px 4px; }
 .focus-more .match-card::after, .focus-more .card-glow, .focus-more .score-block::before, .focus-more .score-block::after { display: none; }
-:root[data-theme] .focus-more .match-card:not(.is-hero) .score-block { background: transparent; border: 0; box-shadow: none; font-size: 24px; }
+:root[data-theme] .focus-more .match-card:not(.is-hero) .score-block { background: transparent; border: 0; box-shadow: none; width: 46px; height: 32px; font-size: 17px; font-weight: 700; }
 :root[data-theme="light"] .focus-more .match-card:not(.is-hero) .score-block.inferno { color: #DC2626; }
 :root[data-theme="dark"] .focus-more .match-card:not(.is-hero) .score-block.inferno { color: #FB7185; }
 .focus-more .match-card:not(.is-hero) .score-block.great { color: var(--brand); }
 .focus-more .match-card:not(.is-hero) .score-block.good { color: var(--ink); }
 .focus-more .match-card:not(.is-hero) .score-block.mid { color: var(--ink-2); }
 .focus-more .match-card:not(.is-hero) .score-block.low { color: var(--ink-3); }
-:root[data-theme] .focus-more .match-card:not(.is-hero) .team-name { color: var(--ink); }
+:root[data-theme] .focus-more .match-card:not(.is-hero) .team-name { color: var(--ink); font-size: 14px; font-weight: 550; }
 :root[data-theme] .focus-more .match-card:not(.is-hero) .time-val { color: var(--ink-2); }
-.focus-rail button:focus-visible, .focus-track:focus-visible, .focus-browse:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.focus-rail button:focus-visible, .focus-track:focus-visible, .focus-runner-card:focus-visible, .focus-browse:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 @media (max-width: 820px) {
   .page-shell.is-focus-home { grid-template-columns: minmax(0,1fr); gap: 16px; }
 }
@@ -6344,9 +6347,8 @@ dialog[data-view="method"] .dialog-inner {
   .focus-copy-status:not(:empty) { transform: translateY(0); }
   .focus-stage-info { padding: 16px 18px 22px; }
   .focus-judgment .score-block { height: 48px; width: 68px; font-size: 28px; }
-  .focus-runners.is-mobile-multi .focus-runner-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; }
-  .focus-runners.is-mobile-multi .focus-runner-card { flex: 0 0 78%; max-width: 288px; scroll-snap-align: start; scroll-snap-stop: always; }
-  .focus-runners { margin-top: 14px; }
+  .focus-runners { margin-top: 18px; }
+  .focus-runner-grid { gap: 10px; }
 }
 @media (max-width: 640px) {
   body.is-focus-home .topbar-inner { padding: 8px 14px; gap: 8px; }
@@ -6359,9 +6361,28 @@ dialog[data-view="method"] .dialog-inner {
   .is-focus-home [data-focus] h1 { font-size: 14px; min-height: 20px; }
   .is-focus-home [data-focus] .dock-heading { min-height: 24px; }
   .is-focus-home [data-focus] .dock-round { font-size: 12px; }
-  .is-focus-home [data-focus] .dock-controls { width: auto; }
+  .is-focus-home [data-focus] .dock-title, .is-focus-home [data-focus] .dock-controls { width: auto; }
   .is-focus-home [data-focus] .seg-btn { min-height: 36px; padding: 0 12px; }
-  :root[data-theme] .focus-more .match-card:not(.is-hero) { padding: 14px 2px; }
+  .focus-more .card-main { gap: 4px 8px; }
+  .focus-more .crest.card, .focus-more .crest.card img { width: 24px; height: 24px; }
+}
+@media (max-width: 519px) {
+  .focus-runner-card { border-radius: 13px; }
+  .focus-runner-poster { height: 50px; padding: 0 9px; gap: 4px; }
+  .focus-runner-poster .focus-poster-duel { gap: 5px; }
+  .focus-runner-poster .crest.card, .focus-runner-poster .crest.card img { width: 25px; height: 25px; }
+  .focus-radar.is-mini { width: 60px; height: 46px; }
+  .focus-runner-info { padding: 8px 9px 10px; }
+  .focus-runner-meta { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 1px 4px; font-size: 10px; }
+  .focus-runner-meta > span:last-child { display: contents; }
+  .focus-runner-meta .league-ic { width: 14px; height: 14px; padding: 0; }
+  .focus-runner-league::after { content: none; }
+  .focus-runner-meta time { grid-column: 1 / -1; }
+  .focus-runner-card .score-block { width: 40px; height: 28px; font-size: 18px; }
+  .focus-runner-reason { font-size: 11px; }
+}
+@media (max-width: 299px) {
+  .focus-runner-grid { grid-template-columns: minmax(0,1fr); }
 }
 @media (hover: hover) and (pointer: fine) {
   .focus-rail-controls button:hover:not(:disabled) { color: var(--ink); border-color: var(--border-strong); }
@@ -6382,11 +6403,11 @@ dialog[data-view="method"] .dialog-inner {
 @media (prefers-reduced-motion: reduce) {
   .focus-stage-card:first-child, .focus-radar-sheen, .focus-stage-card.tier-inferno .score-block::after { animation: none; }
   .focus-radar-sheen, .focus-stage-card.tier-inferno .score-block::after { display: none; }
-  .focus-rail *, .focus-rail-viewport::before, .focus-rail-viewport::after, .is-focus-home [data-focus] .seg-btn, .focus-tail * {
+  .focus-rail *, .focus-runner-card, .focus-rail-viewport::before, .focus-rail-viewport::after, .is-focus-home [data-focus] .seg-btn, .focus-tail * {
     transition: opacity 150ms ease,color 150ms ease,background-color 150ms ease,border-color 150ms ease !important;
   }
   .focus-stage-card:hover, .focus-stage-card:hover .focus-poster-duel .crest, .focus-stage-card:hover .focus-primary .ico,
-  .focus-rail button:not(:disabled):is(:active,:hover), .focus-browse:active, .is-focus-home [data-focus] .seg-btn:active, .focus-copy-status {
+  .focus-rail button:not(:disabled):is(:active,:hover), .focus-runner-card:is(:active,:hover), .focus-browse:active, .is-focus-home [data-focus] .seg-btn:active, .focus-copy-status {
     transform: none !important;
   }
 }

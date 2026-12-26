@@ -667,6 +667,7 @@ test('weekend UCL selection falls back to one played round and seven days includ
   const {window,document}=await openApp(t,home,{},null,(name,data)=>{
     if(name!=='ui/data/collected-index.js') return;
     const source=data.fixtures.find(m=>m.rating>=8 && m.league==='pl');
+    data.fixtures=[];
     for (const [round,date] of [[20,'2026-12-01'],[21,'2026-12-02']]) {
       [9.5,8.8,8.6,8.4,7.5,7].forEach((rating,i)=>data.fixtures.push({...source,
         id:'ucl-fallback-'+round+'-'+i,alias:undefined,league:'cl',round,date,day:date,time:'20:00',rating,
@@ -687,6 +688,7 @@ test('weekend UCL selection falls back to one played round and seven days includ
   for (const selector of ['.focus-stage-card','.focus-runner-card','.focus-more-disclosure','.focus-browse']) assert.ok(document.querySelector(selector),selector);
   action(document,'period','7d').click();
   assert.equal(ids().length,12);
+  assert.equal(document.querySelectorAll('.focus-runner-grid .focus-runner-card').length,6);
   action(document,'period','auto').click();
   assert.equal(ids().length,6);
   assert.ok(ids().every(id=>id.startsWith('ucl-fallback-21-')));
@@ -872,7 +874,7 @@ function focusScene(ratings) {
   return (name,data) => {
     if(name!=='ui/data/collected-index.js') return;
     const source=data.fixtures.find(m=>m.rating>=8 && m.league==='pl');
-    ratings.forEach((rating,i)=>data.fixtures.push({...source,id:'focus-test-'+i,alias:undefined,
+    data.fixtures=ratings.map((rating,i)=>({...source,id:'focus-test-'+i,alias:undefined,
       date:'2026-12-04',day:'2026-12-04',time:'20:00',round:20,rating,
       capturedAt:'2026-12-05T00:00:00Z',observedAt:'2026-12-05T00:00:00Z',stylesCapturedAt:'2026-12-05T00:00:00Z',
       radar:[20+i*5,40,65,85-i*3,95,75],styleIds:['end-to-end','late-drama'],styles:['对攻','悬念'],
@@ -883,73 +885,68 @@ function focusScene(ratings) {
 
 // jsdom has no layout engine: model only browser geometry/scroll APIs here.
 // Selection, events, state, navigation and disclosure all run the shipping app.
-function layoutRail(window,rail,width=900) {
+function layoutHero(window,rail,viewport=900) {
   const track=rail.querySelector('.focus-track'), cards=[...track.children];
-  const hero=rail.dataset.focusRail==='hero';
-  let viewport=width;
-  const gap=()=>viewport<760?10:hero?14:12;
-  const cardWidth=()=>hero?(cards.length>1?viewport-(viewport<760?32:80):viewport):
-    viewport<760&&cards.length>1?Math.min(viewport*.78,288):cards.length>3?(viewport-24-64)/3:(viewport-(cards.length-1)*12)/cards.length;
-  const total=()=>Math.max(viewport,cards.length*cardWidth()+(cards.length-1)*gap());
-  Object.defineProperties(track,{clientWidth:{get:()=>viewport},scrollWidth:{get:total}});
+  const gap=viewport<760?10:14;
+  const cardWidth=cards.length>1?viewport-(viewport<760?32:56):viewport;
+  const total=cards.length*cardWidth+(cards.length-1)*gap;
+  Object.defineProperties(track,{clientWidth:{value:viewport},scrollWidth:{value:total}});
   track.getBoundingClientRect=()=>({left:0,right:viewport,width:viewport});
   cards.forEach((card,i)=>{
-    Object.defineProperties(card,{offsetLeft:{get:()=>i*(cardWidth()+gap())},offsetWidth:{get:cardWidth}});
-    card.getBoundingClientRect=()=>({left:card.offsetLeft-track.scrollLeft,right:card.offsetLeft-track.scrollLeft+cardWidth(),width:cardWidth()});
+    Object.defineProperties(card,{offsetLeft:{value:i*(cardWidth+gap)},offsetWidth:{value:cardWidth}});
+    card.getBoundingClientRect=()=>({left:card.offsetLeft-track.scrollLeft,right:card.offsetLeft-track.scrollLeft+cardWidth,width:cardWidth});
   });
   const calls=[];
   track.scrollTo=options=>{
     calls.push(options);
-    track.scrollLeft=Math.max(0,Math.min(total()-viewport,options.left));
+    track.scrollLeft=Math.max(0,Math.min(total-viewport,options.left));
     track.dispatchEvent(new window.Event('scroll'));
     track.dispatchEvent(new window.Event('scrollend'));
   };
   window.dispatchEvent(new window.Event('resize'));
-  return {track,cards,calls,resize(width){viewport=width;track.scrollLeft=Math.min(track.scrollLeft,total()-viewport);window.dispatchEvent(new window.Event('resize'));}};
+  return {track,cards,calls};
 }
 
-test('single hero and up to three runners have no desktop controls; mobile runners still slide',async t=>{
-  for(const ratings of [[9.2],[8.9,8.5],[9.2,8.8,8.4,7.5,7.2]]) {
+test('the runner grid opens every pick directly without a second carousel',async t=>{
+  for(const [count,columns] of [0,1,2,3,4,3,3].entries()) {
+    const ratings=[9.2,...Array(count).fill(8.5)];
     const {window,document}=await openApp(t,home,{},null,focusScene(ratings));
     const hero=document.querySelector('.focus-hero'), runners=document.querySelector('.focus-runners');
-    const heroLayout=layoutRail(window,hero);
+    const heroLayout=layoutHero(window,hero);
     assert.equal(heroLayout.cards.length,1);
     assert.equal(hero.querySelector('.focus-rail-controls'),null);
     assert.equal(hero.dataset.scrollable,'false');
     assert.equal(hero.dataset.canPrev,'false');
     assert.equal(hero.dataset.canNext,'false');
-    if(!runners) continue;
-    const runnerLayout=layoutRail(window,runners);
-    assert.equal(runners.querySelector('.focus-rail-controls'),null);
-    assert.equal(runners.dataset.scrollable,'false');
-    assert.equal(runners.dataset.canNext,'false');
-    if(runnerLayout.cards.length>1) {
-      runnerLayout.resize(362);
-      assert.equal(runners.dataset.scrollable,'true');
-      assert.equal(runners.dataset.canNext,'true');
-      runnerLayout.cards[1].click();
-      assert.equal(document.querySelector('#overlay').open,false);
-      assert.ok(runnerLayout.track.scrollLeft>0);
-      assert.equal(runnerLayout.cards[1].dataset.active,'true');
-      runnerLayout.resize(900);
-      assert.equal(runners.dataset.canNext,'false');
-      assert.equal(runners.dataset.canPrev,'false');
-    }
+    assert.equal(Boolean(runners),count>0);
+    if(!count) continue;
+    assert.equal(runners.hasAttribute('data-focus-rail'),false);
+    assert.equal(runners.querySelector('.focus-rail-controls,.focus-rail-viewport,.focus-track'),null);
+    const grid=runners.querySelector('.focus-runner-grid');
+    assert.equal(grid.style.getPropertyValue('--runner-columns'),String(columns));
+    assert.equal(grid.childElementCount,count);
+    const last=grid.lastElementChild;
+    last.click();
+    await until(()=>document.querySelector('#overlay').open,'Last card did not open details');
+    assert.equal(new URL(window.location.href).searchParams.get('match'),last.dataset.val);
+    action(document.querySelector('#overlay'),'close').click();
+    await until(()=>window.location.href===home,'Closing the card did not restore the grid URL');
   }
 });
 
-test('both rails synchronize edge clicks, arrows, keyboard, native scroll and end fades in both languages',async t=>{
+test('hero navigation stays independent of the runner grid in both languages',async t=>{
   const {window,document}=await openApp(t,home,{},null,focusScene([9.8,9.5,9.2,8.9,8.8,8.6,8.5,8.3,8.1,7.8,7.2]));
   for(const lang of ['zh','en']) {
     if(window.Rate90.i18n.getLang()!==lang) action(document,'lang').click();
     const hero=document.querySelector('.focus-hero'), runners=document.querySelector('.focus-runners');
-    const h=layoutRail(window,hero), r=layoutRail(window,runners);
+    const h=layoutHero(window,hero,lang==='zh'?900:362);
+    const cards=[...runners.querySelectorAll('.focus-runner-card')];
     assert.equal(h.cards.length,3);
-    assert.equal(r.cards.length,6);
+    assert.equal(cards.length,6);
     const ids=[...document.querySelectorAll('#view [data-act="details"]')].map(el=>el.dataset.val);
     assert.equal(ids.length,11);
     assert.equal(new Set(ids).size,11);
-    const reasons=r.cards.map(card=>card.querySelector('.focus-runner-reason').textContent);
+    const reasons=cards.map(card=>card.querySelector('.focus-runner-reason').textContent);
     assert.equal(new Set(reasons).size,6);
     assert.doesNotMatch(document.querySelector('#view').innerHTML,/SPOILER_SCORE|SPOILER_WINNER|123456|654321/);
     assert.equal(hero.querySelector('.focus-rail-count').textContent,'1 / 3');
@@ -988,19 +985,10 @@ test('both rails synchronize edge clicks, arrows, keyboard, native scroll and en
     await until(()=>document.querySelector('#overlay').open,'Active hero content did not open details');
     assert.equal(new URL(window.location.href).searchParams.get('match'),h.cards[2].dataset.pickId);
     action(document.querySelector('#overlay'),'close').click();
-    action(runners,'focusStep','1').click();
-    assert.ok(r.track.scrollLeft>0);
-    assert.equal(runners.dataset.canPrev,'true');
-    action(runners,'focusStep','-1').click();
-    assert.equal(r.track.scrollLeft,0);
-    // The partial fourth runner switches; a fully visible runner opens.
-    r.cards[3].click();
-    assert.equal(document.querySelector('#overlay').open,false);
-    assert.ok(r.track.scrollLeft>0);
-    assert.equal(runners.dataset.canNext,'false');
-    assert.equal(action(runners,'focusStep','1').disabled,true);
-    r.cards[4].click();
-    await until(()=>document.querySelector('#overlay').open,'Visible runner did not open details');
+    cards[3].click();
+    await until(()=>document.querySelector('#overlay').open,'Fourth runner did not open details');
+    assert.equal(new URL(window.location.href).searchParams.get('match'),cards[3].dataset.val);
+    assert.equal(hero.querySelector('.focus-rail-count').textContent,'3 / 3');
     action(document.querySelector('#overlay'),'close').click();
     const count=hero.querySelector('.focus-rail-count').textContent;
     action(document,'theme').click();
@@ -1016,7 +1004,7 @@ test('both rails synchronize edge clicks, arrows, keyboard, native scroll and en
 test('focus rail honors reduced motion and settles without native scrollend',async t=>{
   const {window,document}=await openApp(t,home,{},null,focusScene([9.5,9.2]));
   window.matchMedia=()=>({matches:true});
-  const hero=document.querySelector('.focus-hero'), h=layoutRail(window,hero);
+  const hero=document.querySelector('.focus-hero'), h=layoutHero(window,hero);
   action(hero,'focusStep','1').click();
   assert.equal(h.calls.at(-1).behavior,'instant');
   h.track.scrollLeft=0;
