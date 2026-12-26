@@ -308,17 +308,15 @@ def match_cards(page, rows, teams, limit=20, show_league=True):
     return '<section class="round-group is-merged-group"><div class="card-stack">' + ''.join(cards) + '</div></section>'
 
 
-def today_fixtures(index, prematch, now, *, lang='en', zone=timezone.utc, days=1):
-    """Keep the publisher's one-day default. Count dates in the reader's zone."""
-    start = now.astimezone(zone).date()
-    end = start + timedelta(days=days)
+def today_fixtures(index, prematch, now):
+    """Use the published fixture status and available prematch recommendations."""
     scheduled = {}
     by_id = {str(f['id']): f for f in index.get('fixtures', []) if f.get('id')}
     for key, f in by_id.items():
         at = kickoff(f)
         if (f.get('status') == 'notstarted' and not f.get('replacedBy') and
                 f.get('league') in LEAGUES and at and at > now and f.get('home') and f.get('away')):
-            scheduled[key] = {**f, 'id': key, 'home': str(f['home']), 'away': str(f['away']), 'at': at, 'timeKnown': bool(f.get('time'))}
+            scheduled[key] = {**f, 'id': key, 'at': at, 'timeKnown': bool(f.get('time'))}
     feed_games = {}
     for game in [g for rnd in prematch.get('rounds', []) for g in rnd.get('games', [])] + prematch.get('extra', []):
         key = str(game['id'])
@@ -341,12 +339,10 @@ def today_fixtures(index, prematch, now, *, lang='en', zone=timezone.utc, days=1
         if len(ids) != len(keys) or set(ids) != keys:
             continue
         for item in record.get('items', []):
-            reason = item.get('reasonEn' if lang == 'en' else 'reason')
-            if item.get('id') in keys and isinstance(reason, str) and reason.strip():
-                reasons[item['id']] = reason.strip()
+            if item.get('id') in keys and isinstance(item.get('reasonEn'), str) and item['reasonEn'].strip():
+                reasons[item['id']] = item['reasonEn'].strip()
     return sorted(
-        (dict(g, reason=reasons.get(key, '')) for key, g in scheduled.items()
-         if start <= g['at'].astimezone(zone).date() < end),
+        (dict(g, reason=reasons.get(key, '')) for key, g in scheduled.items() if g['at'].date() == now.date()),
         key=lambda g: (not bool(g['reason']), g['at'], g['id']),
     )
 

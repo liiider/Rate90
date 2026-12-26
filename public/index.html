@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hans" data-theme="dark">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -15,36 +15,20 @@
       if (initialLang==='en') document.documentElement.lang='en';
     } catch {}
   </script>
-  <!-- search-meta -->
-  <title>足球回看推荐｜欧冠与五大联赛无剧透评分 | Rate90</title>
-  <meta name="description" content="昨晚哪场球值得补？按观赏分选欧冠、英超、西甲、意甲、德甲和法甲比赛。先看全场或集锦建议，再决定是否查看阵容、数据和战术复盘。">
+  <meta name="description" content="Rate90 足球比赛回看推荐。查看欧冠与五大联赛的无剧透观赏评分、比赛标签与推荐理由，挑选值得看全场或集锦的比赛。">
+  <meta property="og:title" content="足球比赛回看推荐 · 无剧透观赏评分 | Rate90">
+  <meta property="og:description" content="查看欧冠与五大联赛的足球回看推荐、无剧透观赏评分和赛前看点。">
   <link rel="canonical" href="https://r90.liderrr.cc/">
-  <link rel="alternate" hreflang="zh-Hans" href="https://r90.liderrr.cc/">
-  <link rel="alternate" hreflang="en" href="https://r90.liderrr.cc/en/">
-  <link rel="alternate" hreflang="x-default" href="https://r90.liderrr.cc/">
-  <meta property="og:site_name" content="Rate90">
-  <meta property="og:title" content="足球回看推荐｜欧冠与五大联赛无剧透评分 | Rate90">
-  <meta property="og:description" content="不看比分，先选比赛。发现值得看全场的足球回放。">
-  <meta property="og:url" content="https://r90.liderrr.cc/">
-  <meta property="og:image" content="https://r90.liderrr.cc/ui/share-zh.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <!-- /search-meta -->
-  <link rel="stylesheet" href="./ui/site.css">
-  <link rel="stylesheet" href="./ui/guides.css">
-  <link rel="preload" href="./ui/data/collected-index.js" as="script">
-  <link rel="preload" href="./ui/data/teams.js" as="script">
-  <link rel="preload" href="./ui/data/fixtures.js" as="script">
-  <link rel="preload" href="./ui/data/process-ratings.js" as="script">
-  <link rel="apple-touch-icon" href="./ui/mark-180.png">
+  <title>足球比赛回看推荐 · 无剧透观赏评分 | Rate90</title>
   <link rel="icon" href="./ui/mark.svg" type="image/svg+xml">
-  <noscript><style>#top-nav,.site-footer button{display:none}</style></noscript>
+  <link rel="stylesheet" href="./ui/site.css">
 </head>
-<body class="is-focus-home">
+<body>
   <a class="skip" href="#main" data-act="skip">跳到比赛列表</a>
 
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="./" data-act="home" aria-label="Rate90 首页">
+      <a class="brand" href="./index.html" data-act="home" aria-label="Rate90 首页">
         <span class="brand-mark" aria-hidden="true">90</span>
         <span class="brand-word">
           <span class="brand-name">Rate<strong>90</strong></span>
@@ -62,44 +46,18 @@
     </div>
   </header>
 
-  <div class="page-shell is-focus-home">
-    <aside class="league-rail" id="league-rail" aria-label="联赛筛选">
-      <!-- search-rail -->
-      <!-- /search-rail -->
-    </aside>
+  <div class="page-shell">
+    <aside class="league-rail" id="league-rail" aria-label="联赛筛选"></aside>
 
     <main id="main" class="main-col" tabindex="-1">
       <div id="view" aria-live="polite">
-        <!-- search-preview -->
-        <div class="g-preview">
-          <h1>足球回看推荐</h1>
-          <p>不看比分，先选比赛。按观赏分挑选值得看全场或集锦的欧冠与五大联赛比赛。</p>
-          <a href="./en/">Spoiler-free match ratings →</a>
-        </div>
-        <!-- /search-preview -->
+        <div class="state-card">正在载入比赛评分…</div>
       </div>
     </main>
 
     <aside class="promo-rail" id="promo-rail" aria-label="关于 Rate90"></aside>
   </div>
 
-  <nav class="g-directory" aria-label="无剧透回看指南" id="replay-guides" hidden>
-    <strong>无剧透回看指南</strong>
-    <a href="./zh/last-night/" data-en="Last night">昨晚的球</a>
-    <a href="./zh/today/" data-en="Today">今日赛程</a>
-    <a href="./zh/weekend/" data-en="Weekend picks">周末推荐</a>
-    <a href="./zh/best-matches/" data-en="Best matches of the season">赛季回看榜</a>
-    <a href="./zh/rankings/" data-en="Team rankings">球队观赏榜</a>
-    <a href="./zh/leagues/champions-league/" data-en="Champions League">欧冠</a>
-    <a href="./zh/leagues/premier-league/" data-en="Premier League">英超</a>
-    <a href="./zh/leagues/la-liga/" data-en="La Liga">西甲</a>
-    <a href="./zh/leagues/serie-a/" data-en="Serie A">意甲</a>
-    <a href="./zh/leagues/bundesliga/" data-en="Bundesliga">德甲</a>
-    <a href="./zh/leagues/ligue-1/" data-en="Ligue 1">法甲</a>
-    <a href="./zh/method/" data-en="How ratings work">观赏分怎么算</a>
-    <a id="ratings-feed" href="./feed-zh.xml" data-en="Ratings RSS">订阅评分 RSS</a>
-    <a href="./world-cup-2022.html" lang="zh-Hans">2022 世界杯档案</a>
-  </nav>
   <footer class="site-footer">
     <span>© 2026 Rate90</span>
     <nav class="footer-links" aria-label="页脚">
@@ -122,10 +80,6 @@
   <script defer src="./ui/upcoming.js"></script>
   <script defer src="./ui/views.js"></script>
   <script defer src="./ui/match-detail.js"></script>
-  <!-- search-routes -->
-  <script type="application/json" id="guide-routes">{}</script>
-  <!-- /search-routes -->
-  <script defer src="./ui/search.js"></script>
   <script defer src="./ui/app.js"></script>
   <script defer src="./ui/analytics.js"></script>
 </body>

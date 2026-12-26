@@ -21,16 +21,6 @@ Rate90 helps football fans discover which matches are worth watching without spo
 
 覆盖欧冠、英超、西甲、德甲、意甲和法甲。 / Covers the UEFA Champions League and Europe's top five leagues.
 
-## 按观赛时间选场 / Find a match
-
-想知道[昨晚哪场球值得补](https://r90.liderrr.cc/zh/last-night/)？也可以看[周末回看推荐](https://r90.liderrr.cc/zh/weekend/)，再按[英超](https://r90.liderrr.cc/zh/leagues/premier-league/)或[欧冠](https://r90.liderrr.cc/zh/leagues/champions-league/)查找轮次。想看直播可以从[今日赛程](https://r90.liderrr.cc/zh/today/)开始。
-
-Compare [last night’s matches](https://r90.liderrr.cc/en/last-night/), the [best weekend replays](https://r90.liderrr.cc/en/weekend/) or [today’s fixtures](https://r90.liderrr.cc/en/today/). Browse [team rankings](https://r90.liderrr.cc/en/rankings/) and see [how the six ratings work](https://r90.liderrr.cc/en/method/). Rate90 helps you select a match without revealing the result. It does not host video.
-
-[赛季回看榜](https://r90.liderrr.cc/zh/best-matches/)可按全场推荐占比、观赏分、悬念、攻防往返或节奏比较六项赛事。 [Compare competitions and find the best games of the season](https://r90.liderrr.cc/en/best-matches/).
-
-订阅最近 60 场比赛的无剧透评分 · Subscribe in your RSS reader · [中文 RSS](https://r90.liderrr.cc/feed-zh.xml) · [English RSS](https://r90.liderrr.cc/feed-en.xml)
-
 ## 本地预览 / Quick start
 
 克隆仓库后直接打开 `public/index.html`，即可使用自带的比赛快照离线浏览。启动本地 HTTP 服务需要 Node.js 22.9 或更高版本。
@@ -47,11 +37,9 @@ npm start
 
 ## 部署静态站 / Deploy
 
-运行 `npm run build:search -- --live` 和 `npm run test:search`，将 `dist/search-site/` 发布到静态托管服务。仓库的 [Vercel 配置](vercel.json) 已包含构建步骤。[部署说明](docs/deployment.md) 介绍了站点地图、数据更新和验证流程。
+将 `public/` 发布到静态托管服务即可。仓库已提供 [Vercel 配置](vercel.json)。离线版本也可通过以下命令打包，解压后打开 `index.html`。
 
-如需离线版，可以用以下命令打包，解压后打开 `index.html`。
-
-Use Python 3.9 or later to build and check the bilingual site, then publish `dist/search-site/`. To package the offline version, run the following command.
+Deploy the `public/` directory to any compatible static host, or package it for offline use:
 
 ```sh
 python3 scripts/package-static.py

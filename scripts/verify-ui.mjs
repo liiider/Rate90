@@ -442,18 +442,6 @@ test('upcoming picks distinguish an empty selection, an unassessed date and a le
   assert.equal(render('pl').querySelector('.pick-reason').textContent,'Both sides create late chances.');
 });
 
-test('highlights keep lineups and the upcoming feed off the initial load', async t => {
-  const {document,window,loaded}=await openApp(t,home);
-  const data=await window.Rate90.catalog.loadCatalog();
-  assert.ok(!loaded.includes('ui/data/players-zh.js'));
-  assert.ok(!loaded.some(name=>name.startsWith('ui/data/prematch-')));
-  if (!data.prematchFile) return;
-  action(document,'nav','matches').click();
-  await until(()=>loaded.includes('ui/data/'+data.prematchFile+'.js'),'Opening fixtures should load the upcoming feed');
-  assert.equal(loaded.filter(name=>name.startsWith('ui/data/prematch-')).length,1);
-  assert.ok(!loaded.includes('ui/data/players-zh.js'));
-});
-
 test('focus homepage supports periods, copy, league shortcuts, logo and shared match closure',async t=>{
   const {window,document}=await openApp(t,home);
   assert.ok(document.querySelector('.focus-hero'));
@@ -486,17 +474,7 @@ test('focus homepage supports periods, copy, league shortcuts, logo and shared m
   assert.equal(feedback.getAttribute('role'),'status');
   assert.equal(feedback.textContent,window.Rate90.i18n.t('copiedLink'));
   assert.doesNotMatch(copied,/比分|射门|射正|xG|进球数/);
-  const pick = action(document, 'copyPick').dataset.val;
-  const permalink = window.Rate90.search.match(pick, 'zh');
-  if (permalink) {
-    const url = new URL(permalink, home);
-    assert.ok(copied.endsWith(url.href));
-    assert.equal(document.querySelector('.focus-primary').href, url.href);
-    assert.equal(url.search, '');
-    assert.match(url.pathname, /^\/zh\/matches\/[a-z0-9-]+\/$/);
-  } else {
-    assert.match(copied,/match=/);
-  }
+  assert.match(copied,/match=/);
   assert.equal(action(document,'copyPick').querySelector('.morph-path').dataset.morph,'check');
   assert.ok(document.querySelector('#live-status').textContent);
   for (const period of ['7d','auto']) {
@@ -861,18 +839,7 @@ test('focus shelf follows rating tiers, keeps every remaining pick, and opens th
     const runners=[...document.querySelectorAll('.focus-runner-card')];
     assert.deepEqual(runners.map(el=>el.dataset.val),Array.from(picks.runnerPicks,m=>m.id));
     assert.equal(document.querySelector('#focus-runners-title').textContent,lang==='zh'?'精彩对决':'Top Matchups');
-    for (const el of runners) {
-      const route=window.Rate90.search.match(el.dataset.val,lang);
-      assert.equal(el.querySelector('button,a'),null);
-      if (route) {
-        assert.equal(el.tagName,'A');
-        assert.equal(el.href,new URL(route,home).href);
-        assert.ok(el.pathname.startsWith('/'+lang+'/matches/'));
-      } else {
-        assert.equal(el.tagName,'BUTTON');
-        assert.equal(el.type,'button');
-      }
-    }
+    assert.ok(runners.every(el=>el.tagName==='BUTTON' && el.type==='button' && !el.querySelector('button,a')));
     assert.ok(runners.every(el=>el.querySelectorAll('.focus-runner-teams .team-name').length===2));
     const stage=document.querySelector('.focus-hero');
     const shelf=document.querySelector('.focus-runners');

@@ -7,8 +7,6 @@
     "start": "node --env-file-if-exists=.env.local scripts/dev.mjs",
     "test": "node --experimental-sqlite --test",
     "test:ui": "node scripts/verify-ui.mjs",
-    "build:search": "python3 deploy/search_site.py",
-    "test:search": "python3 deploy/check_search.py",
     "build:snapshot": "node scripts/build-offline-sample.mjs",
     "verify:round": "node scripts/fetch-test-round.mjs --verify",
     "collect": "node --experimental-sqlite --env-file-if-exists=.env.local scripts/collect.mjs",

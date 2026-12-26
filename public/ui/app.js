@@ -475,13 +475,6 @@
 
   function render() {
     if (!state.catalog) return;
-    window.Rate90.search?.sync(state);
-    renderView();
-    window.Rate90.search?.linkCards($('view'), state.lang);
-    if (state.route.tab === 'highlights') initFocusRails();
-  }
-
-  function renderView() {
     releaseFocusRails();
     const isFocusHome = state.route.tab === 'highlights';
     document.body.classList.toggle('is-focus-home', isFocusHome);
@@ -498,9 +491,9 @@
 
     const viewEl = $('view');
     if (state.route.tab === 'highlights') {
-      document.title = state.route.league === 'all' ? (window.Rate90.search?.title(state.lang) || t('highlightsTitle') + ' · Rate90')
-        : leagueShort(state.route.league) + (state.lang === 'en' ? ' Replay Picks | Rate90' : '无剧透回看推荐 | Rate90');
+      document.title = t('highlightsTitle') + ' · Rate90';
       viewEl.innerHTML = highlightsView(state);
+      initFocusRails();
       if (motion) animateSwap(viewEl, motion);
       return;
     }
@@ -520,29 +513,10 @@
     document.title = state.route.league === 'all'
       ? (state.lang === 'en' ? 'Best Football Matches to Watch · Spoiler-Free Ratings | Rate90' : '足球比赛回看推荐 · 无剧透观赏评分 | Rate90')
       : (state.lang === 'en' ? leagueShort(state.route.league) + ' Match Replays | Rate90' : leagueShort(state.route.league) + '比赛回看推荐 | Rate90');
-    // Fixtures and the date picker use the upcoming feed. The highlights
-    // homepage only needs completed games. Player names load with loadFacts().
-    if ((state.catalog.prematchFile || state.route.future) && !state.catalog.prematch &&
-        !state.previewLoading && !state.previewError) {
-      state.previewLoading = true;
-      window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data => {
-        state.catalog.prematch = data;
-      }).catch(() => {
-        state.previewError = true;
-      }).finally(() => {
-        state.previewLoading = false;
-        if (!viewEl.isConnected || !window.document || state.route.tab !== 'matches') return;
-        const openCalendar = $('cal-popover');
-        if (openCalendar && !openCalendar.hidden && openCalendar.dataset.ym) {
-          const [year, month] = openCalendar.dataset.ym.split('-').map(Number);
-          renderCalendar(year, month);
-        } else {
-          const menu = $('round-popover');
-          const reopen = menu && !menu.hidden;
-          render();
-          if (reopen) toggleRoundMenu();
-        }
-      });
+    if (state.route.future && !state.catalog.prematch && !state.previewLoading && !state.previewError) {
+      state.previewLoading=true;
+      window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data=>{state.catalog.prematch=data;})
+        .catch(()=>{state.previewError=true;}).finally(()=>{state.previewLoading=false;if(state.route.future) render();});
     }
     viewEl.innerHTML = roundView(state);
     if (motion) animateSwap(viewEl, motion);
@@ -615,7 +589,6 @@
     }
     history.replaceState(null, '', routeUrl(p));
     state.route = routeFromUrl(state.catalog);
-    window.Rate90.search?.sync(state);
   }
 
   function closeModal() {
@@ -650,7 +623,6 @@
       removeMatchFromUrl();
     }
     modal = { type, id };
-    window.Rate90.search?.sync(state);
     if (type === 'details') {
       const m = state.catalog?.byId.get(id);
       const hasRadar = Array.isArray(m?.radar) && m.radar.length === 6 && m.radar.every(Number.isFinite);
@@ -750,7 +722,6 @@
     const selected = state.catalog.byId.get(state.route.match);
     if (selected) openModal('details', selected.id);
     else if (listChanged || modal?.type === 'details') dismissModal();
-    window.Rate90.search?.sync(state);
   }
 
   function renderModal() {
@@ -853,8 +824,7 @@
       url.searchParams.delete('league');
       url.searchParams.delete('round');
     }
-    const replay = window.Rate90.search?.match(m.id, state.lang);
-    const shareUrl = !localFile && replay ? new URL(replay, location.href).href : routeUrl(url.searchParams);
+    const shareUrl = routeUrl(url.searchParams);
     try {
       const text = pick ? [i18n.teamName(m.home) + ' vs ' + i18n.teamName(m.away) + ' · ' + t('focusRating') + ' ' + m.rating.toFixed(1), window.Rate90.views.focusReason(m), t('focusGuide'), shareUrl].join('\n') : shareUrl;
       await navigator.clipboard.writeText(text);
@@ -1076,7 +1046,6 @@
     if (rpop && !rpop.hidden && !ev.target.closest('.round-jump')) closeRoundMenu();
     const pickCard = ev.target.closest('[data-pick-id]');
     const rail = ev.target.closest('[data-focus-rail]');
-    if (ev.target.closest('a[data-act="details"]') && (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button > 0)) return;
     if (pickCard && focusRails.get(rail)?.activate(pickCard)) { ev.preventDefault(); return; }
     if (pickCard?.classList.contains('focus-stage-card') && !ev.target.closest('button,a')) {
       const selection = window.getSelection();
@@ -1089,7 +1058,6 @@
     const { act, val } = btn.dataset;
 
     if (!state.catalog && act !== 'skip') return;
-    if (btn.matches('a[data-act="details"]')) ev.preventDefault();
     switch (act) {
       case 'focusStep':
         focusRails.get(rail)?.step(Number(val));
@@ -1320,15 +1288,19 @@
   try {
     state.catalog = await loadCatalog();
     restoreRoute(true);
-  } catch {
-    const preview = $('view').querySelector('.g-preview');
-    if (preview) {
-      const notice = document.createElement('p');
-      notice.className = 'g-note';
-      notice.textContent = t('loadError');
-      preview.prepend(notice);
-    } else {
-      $('view').innerHTML = '<div class="state-card">' + e(t('loadError')) + '</div>';
+    loadPlayersZh().then(loaded => {
+      if (loaded && modal?.type === 'details' && state.details.has(modal.id)) {
+        refreshFacts(modal.id);
+      }
+    });
+    if (state.catalog.prematchFile && !state.catalog.prematch && !state.previewLoading) {
+      state.previewLoading = true;
+      window.Rate90.catalog.loadPrematch(state.catalog.prematchFile).then(data => {
+        state.catalog.prematch = data;
+        if (state.route.tab === 'matches') render();
+      }).catch(() => {}).finally(() => { state.previewLoading = false; });
     }
+  } catch {
+    $('view').innerHTML = '<div class="state-card">' + e(t('loadError')) + '</div>';
   }
 })();
