@@ -392,10 +392,8 @@
     const heroPicks = exceptional.length >= 2 ? exceptional : unique.slice(0,1);
     const selected = new Set(heroPicks.map(m => m.id));
     const restAfterHero = unique.filter(m => !selected.has(m.id));
-    const full = restAfterHero.filter(m => m.rating >= 8).slice(0,6);
-    const runnerPicks = full.length >= 3 ? full : restAfterHero.slice(0,3);
-    runnerPicks.forEach(m => selected.add(m.id));
-    return {heroPicks, runnerPicks, remaining:unique.filter(m => !selected.has(m.id))};
+    const runnerPicks = restAfterHero.slice(0,6);
+    return {heroPicks, runnerPicks, remaining:restAfterHero.slice(runnerPicks.length)};
   }
 
   function focusRailControls(id, count) {
@@ -462,7 +460,7 @@
         '<span class="focus-runner-teams"><span class="team-name">'+e(teamLabel(m.home))+'</span><span class="team-name">'+e(teamLabel(m.away))+'</span></span>'+
         '<span class="focus-runner-reason">'+e(runnerReason(m,usedReasons))+'</span></span></button>'
     ).join('')+'</div></section>' : '';
-    const disclosure = remaining.length ? '<details class="focus-more-disclosure focus-more"><summary><span>'+e(t('focusRemaining',{count:remaining.length}))+'</span>'+icon('down')+'</summary><div class="card-stack">'+remaining.map(m => matchCard(m,{showLeagueIcon:true,showCompetition:false,isHero:false,showTags:false})).join('')+'</div></details>' : '';
+    const disclosure = remaining.length ? '<details class="focus-more-disclosure focus-more" open><summary><span>'+e(t('focusRemaining',{count:remaining.length}))+'</span>'+icon('down')+'</summary><div class="card-stack">'+remaining.map(m => matchCard(m,{showLeagueIcon:true,showCompetition:false,isHero:false,showTags:false})).join('')+'</div></details>' : '';
     const tail = '<div class="focus-tail">'+disclosure+'<button type="button" class="btn focus-browse" data-act="nav" data-val="matches">'+e(league === 'all' ? t('focusBrowse') : t('focusBrowseLeague',{league:leagueShort(league)}))+'</button></div>';
     return dock+heroHtml+runnerHtml+tail;
   }

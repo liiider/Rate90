@@ -225,7 +225,9 @@ test('single-league auto focus uses the global window or exactly the latest play
       assert.deepEqual(Array.from(views.focusWindow(catalog,league,'weekend').games,m=>m.id),latest.map(m=>m.id));
       assert.equal(views.focusWindow(catalog,league,'7d').games.length,latestDate==='2026-11-18'?6:7);
       const html=views.highlightsView({catalog,route:{league,period:'auto'}});
-      for (const part of ['dock-ic','focus-hero','focus-runner-card','focus-more-disclosure','focus-browse']) assert.ok(html.includes(part),part);
+      for (const part of ['dock-ic','focus-hero','focus-runner-card','focus-browse']) assert.ok(html.includes(part),part);
+      assert.equal((html.match(/class="focus-runner-card /g)||[]).length,5);
+      assert.doesNotMatch(html,/focus-more-disclosure/);
       // A played game inside the global window takes priority over the round fallback.
       const current=focusMatch('current','2026-11-22',{league,round:6});
       catalog.matches.push(current);
@@ -270,7 +272,7 @@ test('runner metadata uses compact Chinese dates and localized English dates in 
       i18n.setTimeZone(tz,{persist:false});
       const html=views.highlightsView({catalog:{matches},route:{league:'sa'}});
       const metadata=[...html.matchAll(/class="focus-runner-meta">([\s\S]*?)<\/span><\/span>/g)];
-      assert.equal(metadata.length,3);
+      assert.equal(metadata.length,5);
       const date=tz==='Asia/Shanghai'?(lang==='zh'?'11/22 01:00':'Nov 22 01:00'):(lang==='zh'?'11/21 17:00':'Nov 21 17:00');
       for (const [,meta] of metadata) assert.ok(meta.includes(date),meta);
     }
@@ -358,13 +360,13 @@ test('all eleven focus styles have distinct localized reasons without match outc
   }
 });
 
-test('focus stage shows a six-axis poster, native score, one judgment and a collapsed remaining list',async()=>{
+test('focus stage shows a six-axis poster, native score, one judgment and an expanded remaining list',async()=>{
   const {views,i18n}=await focusApp();
   const hero=focusMatch('hero','2026-11-23',{time:'03:45',league:'l1',round:11,rating:9.2,styleIds:['team-move','late-drama']});
   const short=focusMatch('short','2026-11-22',{time:'03:45',league:'sa',round:12,rating:7.5,styleIds:['keeper-show']});
   for(const lang of ['zh','en']) {
     i18n.setLang(lang,{persist:false});
-    const html=views.highlightsView({catalog:{matches:[hero,...[1,2,3].map(n=>focusMatch('runner'+n,'2026-11-22',{rating:9-n/10})),short]},route:{league:'all',period:'auto'}});
+    const html=views.highlightsView({catalog:{matches:[hero,...[1,2,3,4,5,6].map(n=>focusMatch('runner'+n,'2026-11-22',{rating:9-n/10})),short]},route:{league:'all',period:'auto'}});
     const heroCard=html.match(/<article class="focus-stage-card[\s\S]*?<\/article>/)[0];
     assert.doesNotMatch(html,/focus-short|focus-cross/);
     assert.match(heroCard,/viewBox="0 0 340 176"/);
@@ -386,6 +388,7 @@ test('focus stage shows a six-axis poster, native score, one judgment and a coll
     assert.doesNotMatch(heroCard,/card-glow|watch-link|focus-tags|focus-eyebrow|focus-verdict/);
     assert.match(heroCard,lang==='zh'?/法甲 · 第 11 轮 · 11月23日 03:45/:/Ligue 1 · Matchday 11 · Nov 23 03:45/);
     assert.match(html,lang==='zh'?/更多推荐 · 1 场/:/More Picks · 1/);
+    assert.match(html,/<details[^>]*\bopen\b/);
     assert.equal((html.match(/data-act="details" data-val="short"/g)||[]).length,1);
     if(lang==='en') assert.doesNotMatch(heroCard,/[\u3400-\u9fff]/);
   }
@@ -454,14 +457,16 @@ test('default route and legacy filters preserve navigation and shared match inte
 });
 
 
-test('focus tiers keep the hero controls, show runners in a grid and never repeat picks',async()=>{
+test('focus fills six grid slots in rating order after the heroes, without repeating matches',async()=>{
   const {views,i18n}=await focusApp();
   const scenarios = [
     {ratings:[7.9],hero:1,runner:0,rest:0},
-    {ratings:[8.9,8.6,8.2,7.8,7.5,7],hero:1,runner:3,rest:2},
-    {ratings:[9.2,8.9,8.5,8.2,7.8],hero:1,runner:3,rest:1},
+    {ratings:[8.9,8.6,8.2,7.8,7.5,7],hero:1,runner:5,rest:0},
+    {ratings:[9.2,8.9,8.5,8.2,7.8],hero:1,runner:4,rest:0},
     {ratings:[9.2,8.9,8.5,8.2,8.1],hero:1,runner:4,rest:0},
-    {ratings:[9.2,8.9,8.5,8.2,8.1,8,7.8],hero:1,runner:5,rest:1},
+    {ratings:[9.2,8.9,8.5,8.2,8.1,8,7.8],hero:1,runner:6,rest:0},
+    {ratings:[8.6,8.4,8.4,8.2,8.2,8,7.7,7.6],hero:1,runner:6,rest:1},
+    {ratings:[7.9,7.8,7.7,7.2,6.8,6.7,6.1,6,5.9],hero:1,runner:6,rest:2},
     {ratings:[9.5,9.2,8.8,8.6,8.4,8.2,8.1,8,7.8,7.2],hero:2,runner:6,rest:2},
     {ratings:[9.8,9.6,9.4,9.2,9,8.8,8.6,8.4,8.2,8,7.8,7],hero:4,runner:6,rest:2},
     {ratings:[9.8,9.2],hero:2,runner:0,rest:0},
@@ -488,7 +493,7 @@ test('focus tiers keep the hero controls, show runners in a grid and never repea
       assert.equal(html.includes('class="focus-runner-grid"'),Boolean(runner));
       assert.equal(html.includes('class="focus-short"'),false);
       assert.equal(html.includes('class="focus-more-disclosure focus-more"'),Boolean(rest));
-      assert.doesNotMatch(html,/<details[^>]*\bopen(?:[\s=>])/);
+      assert.equal(/<details[^>]*\bopen\b/.test(html),Boolean(rest));
       if(rest) assert.ok(html.includes(i18n.t('focusRemaining',{count:rest})));
       assert.deepEqual(Array.from(picks.remaining,m=>m.id),games.slice(hero+runner).map(m=>m.id));
       assert.equal((html.match(/data-act="nav" data-val="matches"/g)||[]).length,1);

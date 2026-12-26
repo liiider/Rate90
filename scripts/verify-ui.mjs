@@ -315,9 +315,9 @@ test('language switches teams, match details and guard labels and survives a rel
   action(overlay,'close').click();
   action(page,'lang').click();
   assert.equal(page.documentElement.lang,'zh-CN');
-  assert.doesNotMatch(visibleText(page.querySelector('#view')),/曼城/);
-  page.querySelector('.focus-more-disclosure > summary').click();
   assert.match(visibleText(page.querySelector('#view')),/曼城/);
+  page.querySelector('.focus-more-disclosure > summary').click();
+  assert.doesNotMatch(visibleText(page.querySelector('#view')),/曼城/);
 });
 
 test('English guide links retain the chosen route language without changing the saved language', async t => {
@@ -685,10 +685,13 @@ test('weekend UCL selection falls back to one played round and seven days includ
   assert.ok(ids().every(id=>id.startsWith('ucl-fallback-21-')));
   assert.equal(document.querySelector('[data-focus]').dataset.focus,'ucl-midweek');
   assert.equal(document.querySelector('.dock-round').textContent,'12月2日');
-  for (const selector of ['.focus-stage-card','.focus-runner-card','.focus-more-disclosure','.focus-browse']) assert.ok(document.querySelector(selector),selector);
+  for (const selector of ['.focus-stage-card','.focus-runner-card','.focus-browse']) assert.ok(document.querySelector(selector),selector);
+  assert.equal(document.querySelectorAll('.focus-runner-card').length,5);
+  assert.equal(document.querySelector('.focus-more-disclosure'),null);
   action(document,'period','7d').click();
   assert.equal(ids().length,12);
   assert.equal(document.querySelectorAll('.focus-runner-grid .focus-runner-card').length,6);
+  assert.equal(document.querySelectorAll('.focus-more-disclosure[open] .match-card').length,4);
   action(document,'period','auto').click();
   assert.equal(ids().length,6);
   assert.ok(ids().every(id=>id.startsWith('ucl-fallback-21-')));
@@ -819,7 +822,7 @@ test('expanded recommendations use a distinct score color for each rating tier i
   const root=document.createElement('div');
   root.innerHTML=window.Rate90.views.highlightsView({catalog:{matches},route:{league:'all'}});
   document.body.append(root);
-  root.querySelector('summary').click();
+  assert.equal(root.querySelector('.focus-more-disclosure').open,true);
   const scores=root.querySelectorAll('.focus-more .match-card .score-block');
   assert.equal(scores.length,5);
   const tierRules=[...document.styleSheets].flatMap(sheet=>[...sheet.cssRules])
@@ -831,7 +834,7 @@ test('expanded recommendations use a distinct score color for each rating tier i
   }
 });
 
-test('focus shelf follows rating tiers, keeps every remaining pick, and opens the remaining list',async t=>{
+test('the first six matches after the heroes precede an expanded, collapsible list',async t=>{
   const {window,document}=await openApp(t,home);
   const catalog=await window.Rate90.catalog.loadCatalog();
   for(const lang of ['zh','en']) {
@@ -839,6 +842,7 @@ test('focus shelf follows rating tiers, keeps every remaining pick, and opens th
     const games=window.Rate90.views.focusWindow(catalog).games;
     const picks=window.Rate90.views.focusPicks(games);
     const runners=[...document.querySelectorAll('.focus-runner-card')];
+    assert.equal(runners.length,6);
     assert.deepEqual(runners.map(el=>el.dataset.val),Array.from(picks.runnerPicks,m=>m.id));
     assert.equal(document.querySelector('#focus-runners-title').textContent,lang==='zh'?'精彩对决':'Top Matchups');
     assert.ok(runners.every(el=>el.tagName==='BUTTON' && el.type==='button' && !el.querySelector('button,a')));
@@ -853,11 +857,13 @@ test('focus shelf follows rating tiers, keeps every remaining pick, and opens th
     assert.equal(ids.length,games.length);
     assert.equal(new Set(ids).size,ids.length);
     const disclosure=tail.querySelector('details');
-    assert.equal(disclosure.open,false);
+    assert.equal(disclosure.open,true);
     assert.equal(disclosure.querySelectorAll('.match-card').length,picks.remaining.length);
     assert.equal(disclosure.querySelector('summary').textContent,window.Rate90.i18n.t('focusRemaining',{count:picks.remaining.length}));
     assert.equal(disclosure.querySelector('[data-act="nav"]'),null);
     assert.equal(tail.querySelector('.focus-browse').textContent,lang==='zh'?'浏览完整赛程 →':'Full Schedule →');
+    disclosure.querySelector('summary').click();
+    assert.equal(disclosure.open,false);
     disclosure.querySelector('summary').click();
     assert.equal(disclosure.open,true);
     const row=disclosure.querySelector('[data-act="details"]');
@@ -993,11 +999,11 @@ test('hero navigation stays independent of the runner grid in both languages',as
     const count=hero.querySelector('.focus-rail-count').textContent;
     action(document,'theme').click();
     assert.equal(hero.querySelector('.focus-rail-count').textContent,count);
-    assert.equal(document.querySelector('.focus-more-disclosure').open,false);
+    assert.equal(document.querySelector('.focus-more-disclosure').open,true);
     assert.equal(document.querySelector('.focus-short'),null);
     assert.ok(document.querySelector('.focus-more-disclosure [data-val="focus-test-9"]'));
     document.querySelector('.focus-more-disclosure > summary').click();
-    assert.equal(document.querySelector('.focus-more-disclosure').open,true);
+    assert.equal(document.querySelector('.focus-more-disclosure').open,false);
   }
 });
 
