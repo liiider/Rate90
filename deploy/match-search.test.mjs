@@ -27,17 +27,23 @@ test('match responses use the existing UI, score, verdict and six dimensions in 
     const html = renderMatch(site, game, lang);
     const data = graph(html);
     const url = matchUrl(game.id, lang);
-    const review = data.mainEntity;
+    const rating = data.mainEntity;
     assert.equal(data.url, url);
     assert.ok(html.includes('rel="canonical" href="' + url.replace('&', '&amp;') + '"'));
-    assert.equal(review.reviewRating.ratingValue, game.rating);
-    assert.equal(review.reviewRating.bestRating, 10);
-    assert.equal(review.itemReviewed.homeTeam.name, game.home[lang]);
-    assert.equal(review.itemReviewed.awayTeam.name, game.away[lang]);
-    assert.ok(review.reviewBody.includes(site.ui.views.focusReason(game)));
-    assert.ok(review.reviewBody.includes(site.ui.components.matchVerdict(game).label));
+    assert.equal(rating['@type'], 'Rating');
+    assert.equal(rating.author.name, 'Rate90');
+    assert.equal(rating.ratingValue, game.rating);
+    assert.equal(rating.bestRating, 10);
+    assert.equal(rating.worstRating, 0);
+    assert.equal(data.temporalCoverage, game.date + 'T' + game.time + ':00+08:00');
+    assert.deepEqual(data.about.map(t=>t.name), [game.home[lang], game.away[lang]]);
+    assert.ok(rating.name.includes(site.ui.i18n.leagueName(game.league,'name')));
+    assert.ok(rating.ratingExplanation.includes(site.ui.views.focusReason(game)));
+    assert.ok(rating.ratingExplanation.includes(site.ui.components.matchVerdict(game).label));
+    assert.doesNotMatch(JSON.stringify(data), /"@type":"(Sports)?Event"|"superEvent"|"location"/);
     for (const [i, [label]] of site.ui.i18n.t('radarDims').entries()) {
       assert.ok(html.includes(label + ' ' + game.radar[i] + '/100'));
+      assert.ok(rating.description.includes(label + ' ' + game.radar[i] + '/100'));
     }
     assert.doesNotMatch(html, /replay-guides|g-directory|night-shortcut|guides\.css/);
   }
@@ -53,7 +59,7 @@ test('reject unscored, invalid, replaced or future matches and never interpolate
     score:'PRIVATE_RESULT', winner:'PRIVATE_RESULT', events:['PRIVATE_RESULT']};
   const html = renderMatch(site, unsafe, 'zh');
   assert.doesNotMatch(html, /<img src=x>|PRIVATE_RESULT|home_score|away_score|score90/);
-  assert.equal(graph(html).mainEntity.itemReviewed.homeTeam.name, unsafe.home.zh);
+  assert.equal(graph(html).about[0].name, unsafe.home.zh);
 });
 
 test('one stable URL per eligible game per language, with the original publisher sitemap untouched', async () => {

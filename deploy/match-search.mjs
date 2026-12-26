@@ -109,17 +109,16 @@ export function renderMatch(site, m, lang) {
   const title = duel + ' · ' + label + (en ? ' | Spoiler-free rating | Rate90' : ' | 无剧透观赏评分 | Rate90');
   const description = duel + ' · ' + label + ' · ' + review;
   const url = matchUrl(m.id, lang);
+  // Rate90 rates past matches. Its data has no verified event venues.
   const data = {
     '@context':'https://schema.org', '@type':'WebPage', name:title, url, inLanguage:locale[lang],
-    description, mainEntity:{
-      '@type':'Review', author:{'@type':'Organization',name:'Rate90',url:origin+'/'},
-      reviewRating:{'@type':'Rating',ratingValue:m.rating,bestRating:10,worstRating:0},
-      reviewBody:review + ' · ' + dims.join(' · '),
-      itemReviewed:{
-        '@type':'SportsEvent', name:duel, sport:'Football', startDate:time,
-        homeTeam:{'@type':'SportsTeam',name:home}, awayTeam:{'@type':'SportsTeam',name:away},
-        superEvent:{'@type':'SportsEvent',name:league}
-      }
+    description, temporalCoverage:time,
+    about:[home,away].map(name=>({'@type':'SportsTeam',name,sport:'Football'})),
+    mainEntity:{
+      '@type':'Rating', name:duel + ' · ' + label + ' · ' + i18n.t('focusRating'),
+      author:{'@type':'Organization',name:'Rate90',url:origin+'/'},
+      ratingValue:m.rating, bestRating:10, worstRating:0,
+      ratingExplanation:[decision,reason].join(' · '), description:dims.join(' · ')
     }
   };
   const meta = [
