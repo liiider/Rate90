@@ -19,6 +19,11 @@ for (const lang of ['zh','en']) {
   for (const game of site.games) {
     await writeFile(join(folder, game.id+'.html'), renderMatch(site, game, lang));
   }
+  // A missing target in Vercel's conditional rewrites can return a 404. Let
+  // the app resolve aliases and upcoming games without indexing a rating.
+  for (const id of site.shellIds) {
+    await writeFile(join(folder,id+'.html'),site.template);
+  }
   await writeFile(join(out,'sitemap-matches-'+lang+'.xml'), sitemap(site.games,lang));
 }
 

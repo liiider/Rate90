@@ -26,6 +26,12 @@ export function eligible(m, updated) {
     m.radar.every(n=>Number.isFinite(n) && n >= 0 && n <= 100);
 }
 
+export function unratedIds(fixtures, rated) {
+  const ids = fixtures.flatMap(m => [m.id,m.alias,m.replacedBy])
+    .filter(id => /^\d{1,12}$/.test(id)).map(String);
+  return [...new Set(ids)].filter(id => !rated.has(id));
+}
+
 export async function loadSite() {
   // Use the same translations, rating tiers and short reasons as the browser.
   // Run only the project's modules, never JavaScript from a data snapshot.
@@ -54,7 +60,10 @@ export async function loadSite() {
       capturedAt:m.capturedAt, stylesCapturedAt:m.stylesCapturedAt});
   }
   if (!games.length) throw Error('Refusing to publish an empty match sitemap');
-  return {ui, template, games, updated};
+  const archived = await asset('process-ratings');
+  const schedule = await asset('fixtures');
+  const shellIds = unratedIds([...index.fixtures,...schedule,...(archived.fixtures ?? [])], ids);
+  return {ui, template, games, updated, shellIds};
 }
 
 function replaceOnce(html, pattern, value) {

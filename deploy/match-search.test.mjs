@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {loadSite, eligible, renderHome, renderMatch, sitemap, sitemapIndex, matchUrl} from './match-search.mjs';
+import {loadSite, eligible, renderHome, renderMatch, sitemap, sitemapIndex, matchUrl, unratedIds} from './match-search.mjs';
 
 const site = await loadSite();
 const game = site.games.find(m => m.id === '209691') ?? site.games[0];
@@ -68,4 +68,12 @@ test('one stable URL per eligible game per language, with the original publisher
     assert.doesNotMatch(map, /&(?!amp;)|undefined|<lastmod>Invalid/);
     assert.equal(map, sitemap([...site.games].reverse(), lang));
   }
+});
+
+test('numeric share links outside the rated set still receive the original app', () => {
+  const rated = new Set(site.games.map(m=>m.id));
+  assert.ok(site.shellIds.every(id=>/^\d{1,12}$/.test(id) && !rated.has(id)));
+  const fixtures = [{id:209695,status:'notstarted'}, {id:'209680',replacedBy:'642951'},
+    {id:'642951',alias:'900'}, {id:'../1'}, {id:209695}];
+  assert.deepEqual(unratedIds(fixtures,new Set(['642951'])),['209695','209680','900']);
 });

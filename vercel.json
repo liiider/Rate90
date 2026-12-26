@@ -45,7 +45,8 @@
       "destination": "/_match/zh/:gameid.html"
     },
     {"source":"/", "destination":"/app.html"},
-    {"source":"/index.html", "destination":"/app.html"}
+    {"source":"/index.html", "destination":"/app.html"},
+    {"source":"/_match/:lang(zh|en)/:id(\\d{1,12}).html", "destination":"/app.html"}
   ],
   "headers": [
     {
