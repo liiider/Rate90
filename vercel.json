@@ -2,9 +2,51 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "",
-  "outputDirectory": "public",
-  "ignoreCommand": "case \"${VERCEL_GIT_COMMIT_MESSAGE:-$(git log -1 --format=%s 2>/dev/null)}\" in \"Publish Rate90 match data \"*) exit 0;; esac; git diff --quiet HEAD^ HEAD -- public vercel.json 2>/dev/null && exit 0; exit 1",
+  "buildCommand": "node deploy/build-search.mjs",
+  "outputDirectory": "dist/site",
+  "ignoreCommand": "case \"${VERCEL_GIT_COMMIT_MESSAGE:-$(git log -1 --format=%s)}\" in \"Publish Rate90 match data \"*) exit 0;; esac; git diff --quiet HEAD^ HEAD -- public vercel.json .vercelignore deploy/build-search.mjs deploy/match-search.mjs || exit 1",
+  "redirects": [
+    {
+      "source": "/:lang(zh|en)/matches/:slug([a-z0-9-]+)-:id(\\d{1,12})/:file(index\\.html)?",
+      "destination": "/?lang=:lang&match=:id",
+      "permanent": true
+    },
+    {
+      "source": "/:lang(zh|en)/matches/:slug([a-z0-9-]+)-:id(\\d{1,12})/",
+      "destination": "/?lang=:lang&match=:id",
+      "permanent": true
+    },
+    {
+      "source": "/_match/:lang(zh|en)/:id(\\d{1,12}).html",
+      "destination": "/?lang=:lang&match=:id",
+      "permanent": true
+    },
+    {"source":"/app.html", "destination":"/", "permanent":true}
+  ],
+  "rewrites": [
+    {
+      "source": "/",
+      "has": [{"type":"query","key":"lang","value":"en"}, {"type":"query","key":"match","value":"(?<gameid>\\d{1,12})"}],
+      "destination": "/_match/en/:gameid.html"
+    },
+    {
+      "source": "/",
+      "has": [{"type":"query","key":"match","value":"(?<gameid>\\d{1,12})"}],
+      "destination": "/_match/zh/:gameid.html"
+    },
+    {
+      "source": "/index.html",
+      "has": [{"type":"query","key":"lang","value":"en"}, {"type":"query","key":"match","value":"(?<gameid>\\d{1,12})"}],
+      "destination": "/_match/en/:gameid.html"
+    },
+    {
+      "source": "/index.html",
+      "has": [{"type":"query","key":"match","value":"(?<gameid>\\d{1,12})"}],
+      "destination": "/_match/zh/:gameid.html"
+    },
+    {"source":"/", "destination":"/app.html"},
+    {"source":"/index.html", "destination":"/app.html"}
+  ],
   "headers": [
     {
       "source": "/ui/data/collected-index.js",

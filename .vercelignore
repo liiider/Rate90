@@ -1,3 +1,7 @@
 /*
 !public
 !vercel.json
+!deploy
+deploy/*
+!deploy/match-search.mjs
+!deploy/build-search.mjs
