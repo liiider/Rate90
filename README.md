@@ -1,5 +1,7 @@
 # Rate90
 
+作者 [liiider](https://github.com/liiider) · [原始仓库](https://github.com/liiider/Rate90) · [MIT](LICENSE)
+
 **无剧透足球回看指南 · Spoiler-free football replay guide**
 
 [在线使用](https://r90.liderrr.cc/) · [English guide](https://r90.liderrr.cc/en/) · [版本记录 / Releases](https://github.com/liiider/Rate90/releases)
@@ -84,3 +86,9 @@ npm run test:ui
 - [比赛接口与评分算法 / Match API and rating](docs/matches-api.md)
 - [部署与运维 / Deployment and operations](docs/deployment.md)
 - [贡献指南 / Contributing](CONTRIBUTING.md)
+
+## 代码许可 / License
+
+Rate90 的原创代码采用 [MIT 许可证](LICENSE)。独立文档、品牌标识、比赛数据与分析快照、队徽（`public/ui/crests/`）和赛事标识（`public/ui/leagues/`）不在代码授权范围内。第三方内容遵循各自的条款，[Morphicons](public/ui/vendor/morphicons-dom.js) 保留原作者的 MIT 声明。
+
+The [MIT License](LICENSE) covers Rate90’s original code. It excludes standalone documents, branding, match data, analysis snapshots, team crests and league logos. Third-party materials retain their own terms.
